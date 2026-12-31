@@ -13,6 +13,7 @@ import 'package:image/image.dart' as img;
 import 'package:zxing2/qrcode.dart' as zx;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'vault.dart';
+import 'add.dart';
 import 'usage.dart';
 import 'profiles.dart';
 import 'engine.dart';
@@ -84,7 +85,7 @@ class _AppState extends State<App> {
   bool busy = false, stars = false, polling = false;
   late final Timer timer;
   late final AppLifecycleListener listener;
-  BuildContext get ui => nav.currentContext!;
+  BuildContext get ui => nav.currentState!.overlay!.context;
   @override
   void initState() {
     super.initState();
@@ -242,7 +243,11 @@ class _AppState extends State<App> {
       false;
   Future<void> import(String kind) async {
     String? value;
-    if (kind == 'paste') {
+    if (kind == 'scan') {
+      value = await scan(nav.currentState!.overlay!.context);
+    } else if (kind == 'form') {
+      value = await newProfile(ui, fa);
+    } else if (kind == 'paste') {
       value = (await Clipboard.getData('text/plain'))?.text;
     } else if (kind == 'file' || kind == 'qr') {
       final f = await openFile();
@@ -461,6 +466,9 @@ class _AppState extends State<App> {
                     onSelected: (k) => act(() => import(k)),
                     itemBuilder: (_) =>
                         {
+                              'form': t('ساخت سرور', 'New profile'),
+                              if (Platform.isAndroid || Platform.isMacOS)
+                                'scan': t('اسکن با دوربین', 'Scan QR'),
                               'manual': t('ورود دستی', 'Enter links'),
                               'paste': t('از کلیپ‌بورد', 'Clipboard'),
                               'file': t('فایل', 'File'),
@@ -1159,11 +1167,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.1.0',
+            applicationVersion: '0.2.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.1.0')),
+        const Center(child: Text('IranProxy  ·  0.2.0')),
       ],
     );
   }

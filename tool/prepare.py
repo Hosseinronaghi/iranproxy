@@ -52,7 +52,7 @@ if target=='android':
 elif target=='macos':
     for file in P('macos/Runner').glob('*.entitlements'):
         replace(file,'<key>com.apple.security.app-sandbox</key>','<key>com.apple.security.network.client</key>')
-    replace('macos/Runner/Info.plist','<dict>','<dict>\n<key>CFBundleDisplayName</key><string>IranProxy</string>')
+    replace('macos/Runner/Info.plist','<dict>','<dict>\n<key>NSCameraUsageDescription</key><string>Scan a proxy profile QR code</string><key>CFBundleDisplayName</key><string>IranProxy</string>')
 elif target=='windows':
     replace('windows/runner/main.cpp','L"iranproxy"','L"IranProxy"')
 pins=json.loads(P('tool/digests.json').read_text())

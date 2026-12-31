@@ -72,7 +72,14 @@ void main() {
         proc.stdin.write(
           jsonEncode(
             x
-                ? xconfig(out, 24000, 'test')
+                ? xconfig(
+                    out,
+                    24000,
+                    'test',
+                    lan: true,
+                    iran: true,
+                    domains: ['example.org'],
+                  )
                 : config(
                     out,
                     mode: 'tun',

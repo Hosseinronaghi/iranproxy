@@ -1,3 +1,4 @@
+import 'ovpn.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -137,6 +138,7 @@ J config(
 }
 
 class Engine {
+  final ovpn = Ovpn();
   static const channel = MethodChannel('org.iranproxy/tunnel');
   Process? process;
   String? secret;
@@ -166,7 +168,7 @@ class Engine {
     ];
     if (state['pool'] == true && (x || pool.length < 2 || pool.length > 20))
       bad();
-    if (pool.any((p) => p['type'] == 'wireguard')) bad();
+    if (pool.any((p) => ['wireguard', 'openvpn'].contains(p['type']))) bad();
     final via = state['via'] == null
         ? null
         : (state['profiles'] as List)
@@ -176,7 +178,14 @@ class Engine {
       bad();
     final json = jsonEncode(
       x
-          ? xconfig(p['out'], port, password)
+          ? xconfig(
+              p['out'],
+              port,
+              password,
+              domains: directDomains(state['domains'] ?? ''),
+              lan: state['lan'] == true,
+              iran: state['iran'] == true,
+            )
           : config(
               p['out'],
               pool: pool,
@@ -202,10 +211,7 @@ class Engine {
         'allow': state['allow'] == true,
       });
     } else {
-      if (x &&
-          (mode != 'local' ||
-              ['iran', 'lan', 'doh'].any((k) => state[k] == true)))
-        bad();
+      if (x && (mode != 'local' || ['doh'].any((k) => state[k] == true))) bad();
       if (await listening(port) || !x && await listening(2091))
         throw StateError('Port in use');
       await preflight(binary(x ? 'xray' : 'sing-box'), x, json);
@@ -244,7 +250,13 @@ class Engine {
   }
 
   Future<void> stop() async {
-    if (Platform.isAndroid) await channel.invokeMethod('stop');
+    if (Platform.isAndroid) {
+      if (ovpn.attached) {
+        await ovpn.stop();
+      } else {
+        await channel.invokeMethod('stop');
+      }
+    }
     final proc = process;
     if (proc != null) {
       proc.kill();
@@ -275,7 +287,14 @@ Future<bool> listening(int port) async {
   }
 }
 
-J xconfig(J out, int port, String? password) {
+J xconfig(
+  J out,
+  int port,
+  String? password, {
+  List<String> domains = const [],
+  bool lan = false,
+  bool iran = false,
+}) {
   final type = out['type'],
       tls = out['tls'],
       tr = out['transport'],
@@ -294,6 +313,32 @@ J xconfig(J out, int port, String? password) {
   final uuid = type == 'vmess' || type == 'vless';
   return {
     'log': {'loglevel': 'warning'},
+    if (lan || iran || domains.isNotEmpty)
+      'routing': {
+        'rules': [
+          if (lan)
+            {
+              'type': 'field',
+              'ip': [
+                '10.0.0.0/8',
+                '172.16.0.0/12',
+                '192.168.0.0/16',
+                'fc00::/7',
+              ],
+              'outboundTag': 'direct',
+            },
+          if (iran || domains.isNotEmpty)
+            {
+              'type': 'field',
+              'domain': [
+                if (iran) 'domain:ir',
+                for (final d in domains) 'domain:$d',
+              ],
+              'outboundTag': 'direct',
+            },
+        ],
+      },
+
     'inbounds': [
       {
         'listen': '127.0.0.1',
@@ -353,6 +398,7 @@ J xconfig(J out, int port, String? password) {
           },
         },
       },
+      {'tag': 'direct', 'protocol': 'freedom'},
     ],
   };
 }
@@ -384,6 +430,7 @@ Future<void> probe(List profiles) async {
         'hysteria2',
         'tuic',
         'wireguard',
+        'openvpn',
       ].contains(p['out']['type'])) {
         for (int n = 0; n < 3; n++) samples.add(await ping(p));
       }
@@ -398,7 +445,7 @@ extension Metrics on Engine {
   Future<(int, int)?> traffic() async {
     if (Platform.isAndroid) {
       final vals = await Engine.channel.invokeListMethod<int>('stats');
-      if (vals == null) return null;
+      if (vals == null) return ovpn.sample();
       return (vals[1], vals[3]);
     }
     if (secret == null || process == null) return null;

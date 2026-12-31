@@ -1,3 +1,4 @@
+import 'ovpn.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks;
@@ -131,6 +132,7 @@ class _AppState extends State<App> {
 
   @override
   void dispose() {
+    engine.ovpn.dispose();
     timer.cancel();
     listener.dispose();
     super.dispose();
@@ -425,7 +427,48 @@ class _AppState extends State<App> {
     }
     up = down = rate = 0;
     usage.reset();
-    await engine.start(selected!, s);
+    if (selected!['out']['type'] == 'openvpn') {
+      final content = selected!['source'] as String;
+      if (!Platform.isAndroid) {
+        if (await confirm(
+          t(
+            'پروفایل شامل کلیدهای اتصال به OpenVPN Connect تحویل داده شود؟ اتصال در آن برنامه کنترل می‌شود.',
+            'Import this profile and its keys into OpenVPN Connect? That app controls this connection.',
+          ),
+        )) {
+          await desktopImport(content);
+          notice(
+            t(
+              'اتصال را در OpenVPN Connect تأیید کنید',
+              'Confirm in OpenVPN Connect',
+            ),
+          );
+        }
+        return;
+      }
+      String? user, pass, key;
+      if (selected!['out']['auth']) {
+        user = await prompt(t('نام کاربری', 'Username'));
+        if (user == null) return;
+        pass = await prompt(t('رمز عبور', 'Password'), secret: true);
+        if (pass == null) return;
+      }
+      if (content.contains('ENCRYPTED')) {
+        key = await prompt(t('رمز کلید', 'Key password'), secret: true);
+        if (key == null) return;
+      }
+      final allow = s['allow'] == true;
+      final apps = appList(
+        s['exclude'] ?? '',
+        allow,
+      ).split(',').where((a) => a.isNotEmpty).toList();
+      await engine.ovpn.connect(selected!, apps, allow, user, pass, key);
+      engine.localPort = null;
+      engine.active = selected!['id'];
+      engine.since = DateTime.now();
+    } else {
+      await engine.start(selected!, s);
+    }
     usage.track(s, engine.active!, DateTime.now(), 0);
   }
 
@@ -519,7 +562,10 @@ class _AppState extends State<App> {
                                 'scan': t('اسکن با دوربین', 'Scan QR'),
                               'manual': t('ورود دستی', 'Enter links'),
                               'paste': t('از کلیپ‌بورد', 'Clipboard'),
-                              'file': t('فایل', 'File'),
+                              'file': t(
+                                'فایل، از جمله ‎.ovpn',
+                                'File or .ovpn',
+                              ),
                               'qr': t('تصویر QR', 'QR image'),
                               'feed': t('اشتراک', 'Subscription'),
                             }.entries
@@ -948,6 +994,8 @@ class _AppState extends State<App> {
                         subtitle: Text(
                           [
                             p['out']['type'],
+                            if (p['out']['protocol'] != null)
+                              p['out']['protocol'],
                             if (p['group'] != null) p['group'],
                             if (p['failure'] != null)
                               'Δ ${number(p['jitter'])} ms · ${number(p['failure'])}% ${t('خطا', 'failed')}',
@@ -961,7 +1009,8 @@ class _AppState extends State<App> {
                               {
                                     'rename': t('نام', 'Rename'),
                                     'group': t('پوشه', 'Folder'),
-                                    'share': t('اشتراک‌گذاری', 'Share'),
+                                    if (p['out']['type'] != 'openvpn')
+                                      'share': t('اشتراک‌گذاری', 'Share'),
                                     if (!online &&
                                         p['owners'].length == 1 &&
                                         p['owners'].first == 'local')
@@ -1154,8 +1203,8 @@ class _AppState extends State<App> {
           subtitle: Text(
             x
                 ? t(
-                    'فقط SOCKS5، بدون قواعد sing-box',
-                    'SOCKS5 only, no sing-box rules',
+                    'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
+                    'SOCKS5 with domain and LAN routing',
                   )
                 : 'sing-box',
           ),
@@ -1166,9 +1215,9 @@ class _AppState extends State<App> {
                   s['xray'] = v;
                   if (v) {
                     s['mode'] = 'local';
-                    s.remove('domains');
+
                     s.remove('via');
-                    for (final k in ['iran', 'lan', 'doh', 'pool']) {
+                    for (final k in ['doh', 'pool']) {
                       s[k] = false;
                     }
                   }
@@ -1251,12 +1300,11 @@ class _AppState extends State<App> {
           'iran',
           'ارسال مستقیم دامنه‌های .ir',
           'Send .ir domains directly',
-          disable: x,
         ),
         ListTile(
           title: Text(t('دامنه‌های مستقیم', 'Direct domains')),
           subtitle: Text(s['domains'] ?? 'example.org, example.net'),
-          onTap: online || x
+          onTap: online
               ? null
               : () => act(() async {
                   final result = await prompt(
@@ -1273,7 +1321,6 @@ class _AppState extends State<App> {
           'lan',
           'دسترسی مستقیم به شبکهٔ محلی',
           'Direct private network access',
-          disable: x,
         ),
         toggle(
           'doh',
@@ -1363,11 +1410,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.0.0',
+            applicationVersion: '1.1.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.0.0')),
+        const Center(child: Text('IranProxy  ·  1.1.0')),
       ],
     );
   }

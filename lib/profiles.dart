@@ -271,6 +271,8 @@ J clash(Map m) {
 
 (List<J>, int) parse(String input) {
   var s = input.trim();
+  if (s.contains(RegExp(r'^remote[ \t]+', multiLine: true)))
+    return ([openVpnProfile(s)], 0);
   if (s.length > 4194304 || s.isEmpty) bad();
   if (!s.contains('://') && !s.contains(':') && !s.startsWith('['))
     s = decode64(s.replaceAll(RegExp(r'\s+'), '')).trim();
@@ -485,4 +487,148 @@ Future<void> scheduled(J state, J f) async {
     f['failures'] = count + 1;
     f['retry'] = DateTime.now().millisecondsSinceEpoch + 60000 * (1 << count);
   }
+}
+
+J openVpnProfile(String raw) {
+  if (raw.length > 350000 || raw.contains('\u0000')) bad();
+  String? block, host, remoteProtocol;
+  var protocol = 'udp', port = 1194;
+  bool auth = false, hasCa = false;
+  const blocks = {
+    'ca',
+    'cert',
+    'key',
+    'tls-auth',
+    'tls-crypt',
+    'tls-crypt-v2',
+    'extra-certs',
+    'pkcs12',
+  };
+  const options = {
+    'client',
+    'dev',
+    'dev-type',
+    'nobind',
+    'persist-key',
+    'persist-tun',
+    'remote-cert-tls',
+    'remote-random',
+    'remote-random-hostname',
+    'tls-client',
+    'tls-version-min',
+    'tls-version-max',
+    'tls-cipher',
+    'tls-ciphersuites',
+    'key-direction',
+    'auth',
+    'cipher',
+    'data-ciphers',
+    'data-ciphers-fallback',
+    'auth-nocache',
+    'auth-retry',
+    'pull',
+    'route',
+    'route-ipv6',
+    'route-nopull',
+    'redirect-gateway',
+    'dhcp-option',
+    'verb',
+    'resolv-retry',
+    'connect-retry',
+    'connect-timeout',
+    'ping',
+    'ping-restart',
+    'keepalive',
+    'explicit-exit-notify',
+    'reneg-sec',
+    'mssfix',
+    'tun-mtu',
+    'verify-x509-name',
+    'float',
+    'fast-io',
+    'sndbuf',
+    'rcvbuf',
+    'pull-filter',
+    'peer-fingerprint',
+    'allow-compression',
+    'comp-lzo',
+    'compress',
+    'mute',
+    'mute-replay-warnings',
+    'server-poll-timeout',
+  };
+  const allowed = {
+    'tcp',
+    'tcp4',
+    'tcp6',
+    'tcp-client',
+    'tcp4-client',
+    'tcp6-client',
+    'udp',
+    'udp4',
+    'udp6',
+  };
+  for (final line in const LineSplitter().convert(raw)) {
+    final l = line.trim();
+    if (block != null) {
+      if (l == '</$block>')
+        block = null;
+      else if (l.contains('<'))
+        bad();
+      continue;
+    }
+    if (l.isEmpty || l.startsWith('#') || l.startsWith(';')) continue;
+    if (l.startsWith('<') && l.endsWith('>')) {
+      block = l.substring(1, l.length - 1);
+      if (!blocks.contains(block)) bad();
+      if (block == 'ca' || block == 'pkcs12') hasCa = true;
+      continue;
+    }
+    if (l.contains('\\') || l.contains('\r')) bad();
+    final a = l.split(RegExp(r'\s+'));
+    switch (a.first) {
+      case 'remote':
+        if (a.length < 2 ||
+            a.length > 4 ||
+            !RegExp(r'^[\w.:-]+$').hasMatch(a[1]))
+          bad();
+        final n = a.length >= 3 ? int.parse(a[2]) : port;
+        if (n < 1 || n > 65535 || a.length == 4 && !allowed.contains(a[3]))
+          bad();
+        if (host == null) {
+          host = a[1];
+          port = n;
+          if (a.length == 4) remoteProtocol = a[3];
+        }
+      case 'proto':
+        protocol = a[1];
+        if (!allowed.contains(protocol)) bad();
+      case 'port':
+        port = int.parse(a[1]);
+        if (port < 1 || port > 65535) bad();
+      case 'auth-user-pass':
+        if (a.length != 1) bad();
+        auth = true;
+      case 'peer-fingerprint':
+        hasCa = true;
+      default:
+        if (!options.contains(a.first)) bad();
+    }
+  }
+  if (host == null || block != null || !hasCa) bad();
+  return {
+    'name': host,
+    'star': false,
+    'id': hash(raw),
+    'source': raw,
+    'out': {
+      'type': 'openvpn',
+      'server': host,
+      'server_port': port,
+      'protocol': (remoteProtocol ?? protocol).startsWith('tcp')
+          ? 'TCP'
+          : 'UDP',
+      'auth': auth,
+    },
+  };
 }

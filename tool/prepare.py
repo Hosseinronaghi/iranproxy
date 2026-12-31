@@ -43,7 +43,8 @@ if target=='android':
     replace(root/'AndroidManifest.xml','android:label="iranproxy"','android:label="IranProxy"')
     replace('android/app/build.gradle.kts','minSdk = flutter.minSdkVersion','minSdk = 29')
     replace('android/app/build.gradle.kts','android {','android {\n    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }')
-    replace('android/app/build.gradle.kts','signingConfig = signingConfigs.getByName("debug")','isMinifyEnabled = false\n            isShrinkResources = false')
+    from android_packaging import configure
+    configure(P('android/app'))
     folder=root/'jniLibs/arm64-v8a'
     folder.mkdir(parents=True)
     h=cache/'hev.tar.xz'

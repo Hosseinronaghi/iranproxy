@@ -48,8 +48,11 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - if: matrix.target == 'android'
         run: |
-          flutter build apk --debug --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-debug.apk IranProxy-debug-arm64.apk
+          flutter build apk --release --target-platform android-arm64 --split-debug-info=build/symbols
+          cp build/app/outputs/flutter-apk/app-release.apk IranProxy-arm64.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs IranProxy-arm64.apk
+          unzip -lv IranProxy-arm64.apk | sort -nr | head -16 || true
       - if: matrix.target == 'windows'
         run: |
           flutter build windows --release
@@ -70,6 +73,9 @@ jobs:
         run: |
           bash tool/macos.sh
           mv IranProxy-macos.zip build/universal-check.zip
+      - name: Measure internal packages
+        shell: bash
+        run: python -c "from pathlib import Path;print([(p.name,p.stat().st_size) for p in Path().glob('IranProxy-*')])"
       - uses: actions/upload-artifact@v4
         with:
           name: IranProxy-${{ matrix.target }}-internal

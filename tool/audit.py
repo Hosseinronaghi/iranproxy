@@ -5,12 +5,17 @@ import zipfile
 from pathlib import Path
 
 target=sys.argv[1]
-path=Path({'android':'IranProxy-debug-arm64.apk','windows':'IranProxy-windows-x64.zip','macos':'IranProxy-macos.zip'}[target])
+path=Path({'android':'IranProxy-arm64.apk','windows':'IranProxy-windows-x64.zip','macos':'IranProxy-macos.zip'}[target])
 with zipfile.ZipFile(path) as archive:
     corrupt=archive.testzip()
     if corrupt:
         raise ValueError(f'Corrupt entry {corrupt}')
     files={f.filename.lower():f for f in archive.infolist()}
+    if target=='android':
+        if any(k.startswith('lib/') and not k.startswith('lib/arm64-v8a/') for k in files):
+            raise ValueError('Unexpected extra native ABI')
+        assert 'lib/arm64-v8a/libapp.so' in files
+        assert not any(k.endswith('kernel_blob.bin') for k in files)
     required={
         'android':['AndroidManifest.xml','classes.dex','lib/arm64-v8a/libsingbox.so',
                    'lib/arm64-v8a/libxray.so','lib/arm64-v8a/libhev-socks5-tunnel.so',

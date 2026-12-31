@@ -62,7 +62,7 @@ class Tunnel:VpnService(){
     }
     private val worker=Executors.newSingleThreadScheduledExecutor()
     private var device:ParcelFileDescriptor?=null
-    private var core:Process?=null
+    private var core:java.lang.Process?=null
     private var started=false
     @Volatile private var closing=false
     override fun onStartCommand(i:Intent?,flags:Int,id:Int):Int{

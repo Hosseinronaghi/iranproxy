@@ -3,7 +3,7 @@ from pathlib import Path
 def configure(folder):
     gradle=folder/'build.gradle.kts'
     s=gradle.read_text()
-    s=s.replace('keepDebugSymbols += "**/*.so"', 'keepDebugSymbols += setOf("**/libsingbox.so", "**/libxray.so")')
+    s=s.replace('keepDebugSymbols += "**/*.so"', 'excludes += setOf("**/libosslspeedtest.so","**/libosslutil.so"); keepDebugSymbols += setOf("**/libsingbox.so", "**/libxray.so")')
     s=s.replace('    buildTypes {','''    signingConfigs {
         if (!System.getenv("IRAN_KEYSTORE").isNullOrBlank()) {
             create("production") {

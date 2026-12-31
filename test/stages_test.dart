@@ -4,6 +4,24 @@ import 'package:iranproxy/add.dart';
 import 'package:iranproxy/profiles.dart';
 
 void main() {
+  test('TCP estimates count failures and avoid ranking UDP', () {
+    final p = <String, dynamic>{};
+    recordProbes(p, [20, -1, 30]);
+    expect(p['jitter'], 10);
+    expect(p['failure'], 33);
+    final before = p['score'];
+    recordProbes(p, [20, 20, 20]);
+    expect(p['score'], lessThan(before));
+    recordProbes(p, []);
+    expect(p['ms'], -1);
+  });
+  test('speed check refuses offline and plaintext', () async {
+    await expectLater(
+      downloadTest(Engine(), Uri.parse('http://invalid.test')),
+      throwsFormatException,
+    );
+  });
+
   test('android allow list fails closed when empty and removes self', () {
     expect(appList('a.test, a.test,org.iranproxy.iranproxy', true), 'a.test');
     expect(

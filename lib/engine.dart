@@ -138,6 +138,8 @@ class Engine {
   String? secret;
   String? active;
   DateTime? since;
+  int? localPort;
+  String? localPassword;
   static String binary(String name) {
     final dir = File(Platform.resolvedExecutable).parent;
     return '${dir.path}/$name${Platform.isWindows ? ".exe" : ""}';
@@ -150,6 +152,8 @@ class Engine {
     final x = state['xray'] == true;
     final mode = android ? 'local' : state['mode'] as String;
     final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
+    localPort = port;
+    localPassword = password;
     secret = x ? null : token();
     final pool = <J>[
       if (state['pool'] == true)
@@ -369,7 +373,16 @@ Future<void> probe(List profiles) async {
   Future<void> worker() async {
     while (queue.moveNext()) {
       final p = queue.current;
-      p['ms'] = await ping(p);
+      final samples = <int>[];
+      if (![
+        'hysteria',
+        'hysteria2',
+        'tuic',
+        'wireguard',
+      ].contains(p['out']['type'])) {
+        for (int n = 0; n < 3; n++) samples.add(await ping(p));
+      }
+      recordProbes(p, samples);
     }
   }
 
@@ -454,4 +467,68 @@ String appList(String raw, bool only) {
       ))
     bad();
   return apps.join(',');
+}
+
+void recordProbes(J p, List<int> samples) {
+  if (samples.isEmpty) {
+    p['ms'] = -1;
+    p['failure'] = null;
+    return;
+  }
+  final good = samples.where((v) => v > 0).toList();
+  final failure = ((samples.length - good.length) * 100 / samples.length)
+      .round();
+  int variation = 0;
+  for (int n = 1; n < good.length; n++) {
+    variation += (good[n] - good[n - 1]).abs();
+  }
+  final jitter = variation ~/ max(1, good.length - 1);
+  good.sort();
+  final latency = good.isEmpty ? -1 : good[good.length ~/ 2];
+  final cost = latency < 0 ? 5000 : latency + jitter + failure * 10;
+  final score = ((p['score'] ?? cost) * 0.25 + cost * 0.75).round();
+  p.addAll({
+    'failure': failure,
+    'ms': latency,
+    'jitter': jitter,
+    'score': score,
+  });
+}
+
+Future<int> downloadTest(Engine engine, Uri target) async {
+  if (engine.active == null ||
+      engine.localPort == null ||
+      target.scheme != 'https' ||
+      target.userInfo.isNotEmpty ||
+      target.host.isEmpty)
+    bad();
+  final client = HttpClient()
+    ..findProxy = (_) => 'PROXY 127.0.0.1:${engine.localPort}';
+  client.autoUncompress = false;
+  if (engine.localPassword != null)
+    client.addProxyCredentials(
+      '127.0.0.1',
+      engine.localPort!,
+      '',
+      HttpClientBasicCredentials('iran', engine.localPassword!),
+    );
+  try {
+    return await (() async {
+      final request = await client.getUrl(target);
+      request.followRedirects = false;
+      request.headers.set('Range', 'bytes=0-2097151');
+      final response = await request.close();
+      if (![200, 206].contains(response.statusCode)) bad();
+      final clock = Stopwatch()..start();
+      int size = 0;
+      await for (final chunk in response) {
+        size += chunk.length;
+        if (size >= 2097152) break;
+      }
+      if (size < 1024) bad();
+      return (size * 1000000 / max(clock.elapsedMicroseconds, 1)).round();
+    })().timeout(const Duration(seconds: 15));
+  } finally {
+    client.close(force: true);
+  }
 }

@@ -660,6 +660,20 @@ class _AppState extends State<App> {
         ),
         if (!x || Platform.isAndroid) ...[
           section(t('ترافیک تونل', 'Tunnel traffic')),
+          if (online && !x && engine.localPort != null)
+            TextButton.icon(
+              icon: const Icon(Icons.download),
+              label: Text(t('آزمون دانلود ۲ مگابایتی', 'Test up to 2 MiB')),
+              onPressed: () => act(() async {
+                final v = await prompt(
+                  t('نشانی HTTPS فایل تست', 'HTTPS test file URL'),
+                );
+                if (v != null) {
+                  final speed = await downloadTest(engine, Uri.parse(v));
+                  notice('${bytes(speed)}/s');
+                }
+              }),
+            ),
           if (online)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
@@ -832,13 +846,13 @@ class _AppState extends State<App> {
                   : () => act(() async {
                       await probe(filtered);
                       final ok = filtered.where((p) => p['ms'] > 0).toList()
-                        ..sort((a, b) => a['ms'].compareTo(b['ms']));
+                        ..sort((a, b) => a['score'].compareTo(b['score']));
                       if (ok.isEmpty) bad();
                       s['pool'] = false;
                       s['selected'] = ok.first['id'];
                       page = 0;
                     }),
-              child: Text(t('کمترین تأخیر TCP', 'Lowest TCP latency')),
+              child: Text(t('بهترین TCP', 'Best TCP')),
             ),
           ],
         ),
@@ -883,6 +897,8 @@ class _AppState extends State<App> {
                           [
                             p['out']['type'],
                             if (p['group'] != null) p['group'],
+                            if (p['failure'] != null)
+                              'Δ ${number(p['jitter'])} ms · ${number(p['failure'])}% ${t('خطا', 'failed')}',
                             if (p['ms'] != null)
                               p['ms'] > 0 ? '${number(p['ms'])} ms' : '—',
                           ].join(' · '),
@@ -1250,11 +1266,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.7.0',
+            applicationVersion: '0.8.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.7.0')),
+        const Center(child: Text('IranProxy  ·  0.8.0')),
       ],
     );
   }

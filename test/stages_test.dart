@@ -1,8 +1,17 @@
+import 'package:iranproxy/engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iranproxy/add.dart';
 import 'package:iranproxy/profiles.dart';
 
 void main() {
+  test('android allow list fails closed when empty and removes self', () {
+    expect(appList('a.test, a.test,org.iranproxy.iranproxy', true), 'a.test');
+    expect(
+      () => appList('org.iranproxy.iranproxy', true),
+      throwsFormatException,
+    );
+    expect(() => appList('not a package', false), throwsFormatException);
+  });
   test('schedule skips disabled and deferred feeds', () {
     final rows = <Map<String, dynamic>>[
       {'hours': 0, 'last': 0},

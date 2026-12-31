@@ -28,6 +28,8 @@ if target=='android':
     dest=root/'kotlin/org/iranproxy/iranproxy'
     for f in P('native').glob('*.kt'):shutil.copy(f,dest)
     replace(root/'AndroidManifest.xml','<application','''<uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <application android:allowBackup="false" android:extractNativeLibs="true"''')
@@ -36,6 +38,8 @@ if target=='android':
         <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User requested VPN"/>
         </service>
         <activity''')
+    for styles in (root/'res').glob('values*/styles.xml'):
+        replace(styles,'@android:style/Theme.Light.NoTitleBar' if 'Theme.Light.NoTitleBar' in styles.read_text() else '@android:style/Theme.Black.NoTitleBar','Theme.AppCompat.DayNight.NoActionBar')
     replace(root/'AndroidManifest.xml','android:label="iranproxy"','android:label="IranProxy"')
     replace('android/app/build.gradle.kts','minSdk = flutter.minSdkVersion','minSdk = 29')
     replace('android/app/build.gradle.kts','android {','android {\n    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }')

@@ -189,7 +189,8 @@ class Engine {
         'port': port,
         'password': password,
         'xray': x,
-        'exclude': state['exclude'] ?? '',
+        'exclude': appList(state['exclude'] ?? '', state['allow'] == true),
+        'allow': state['allow'] == true,
       });
     } else {
       if (x &&
@@ -437,4 +438,20 @@ Future<bool> socksReady(int port) async {
   } finally {
     socket?.destroy();
   }
+}
+
+String appList(String raw, bool only) {
+  final apps = raw
+      .split(',')
+      .map((a) => a.trim())
+      .where((a) => a.isNotEmpty && a != 'org.iranproxy.iranproxy')
+      .toSet();
+  if ((only && apps.isEmpty) ||
+      apps.any(
+        (a) => !RegExp(
+          r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
+        ).hasMatch(a),
+      ))
+    bad();
+  return apps.join(',');
 }

@@ -1185,8 +1185,18 @@ class _AppState extends State<App> {
           disable: x,
         ),
         if (Platform.isAndroid)
+          toggle(
+            'allow',
+            'فقط برنامه‌های فهرست‌شده وارد تونل شوند',
+            'Only tunnel listed applications',
+          ),
+        if (Platform.isAndroid)
           ListTile(
-            title: Text(t('برنامه‌های خارج از تونل', 'Bypass applications')),
+            title: Text(
+              s['allow'] == true
+                  ? t('برنامه‌های داخل تونل', 'Included applications')
+                  : t('برنامه‌های خارج از تونل', 'Bypass applications'),
+            ),
             subtitle: Text(s['exclude'] ?? 'com.example.app, …'),
             onTap: online
                 ? null
@@ -1240,11 +1250,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.4.0',
+            applicationVersion: '0.5.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.4.0')),
+        const Center(child: Text('IranProxy  ·  0.5.0')),
       ],
     );
   }

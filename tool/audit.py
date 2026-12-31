@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 target=sys.argv[1]
-path=next(Path('.').glob('IranProxy-*'))
+path=Path({'android':'IranProxy-debug-arm64.apk','windows':'IranProxy-windows-x64.zip','macos':'IranProxy-macos.zip'}[target])
 with zipfile.ZipFile(path) as archive:
     corrupt=archive.testzip()
     if corrupt:

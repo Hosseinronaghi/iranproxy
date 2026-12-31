@@ -58,7 +58,8 @@ elif target=='macos':
         replace(file,'<key>com.apple.security.app-sandbox</key>','<key>com.apple.security.network.client</key>')
     replace('macos/Runner/Info.plist','<dict>','<dict>\n<key>NSCameraUsageDescription</key><string>Scan a proxy profile QR code</string><key>CFBundleDisplayName</key><string>IranProxy</string>')
 elif target=='windows':
-    replace('windows/runner/main.cpp','L"iranproxy"','L"IranProxy"')
+    from windows_runner import prepare
+    prepare('windows')
 pins=json.loads(P('tool/digests.json').read_text())
 for key in {'test':['linux-amd64'],'android':['android-arm64'],'windows':['windows-amd64'],'macos':['darwin-arm64','darwin-amd64']}[target]:
     x={'linux-amd64':'linux-64','windows-amd64':'windows-64','android-arm64':'android-arm64-v8a','darwin-arm64':'macos-arm64-v8a','darwin-amd64':'macos-64'}[key]

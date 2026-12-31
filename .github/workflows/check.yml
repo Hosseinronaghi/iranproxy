@@ -54,7 +54,10 @@ jobs:
         run: |
           flutter build windows --release
           Copy-Item build/tool/*.exe build/windows/x64/runner/Release/
-          Compress-Archive build/windows/x64/runner/Release/* IranProxy-windows-x64.zip
+          Compress-Archive build/windows/x64/runner/Release/* IranProxy-windows-x64.zip -CompressionLevel Optimal
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version: ').Line -split ' ')[1].Split('+')[0]
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" native/setup.iss
+          if (!(Test-Path IranProxy-Setup-x64.exe)) { throw "Missing setup" }
       - if: matrix.target == 'macos'
         run: |
           flutter build macos --release

@@ -34,6 +34,7 @@ List<String> directDomains(String input) {
 J config(
   J out, {
   List<J> pool = const [],
+  J? via,
   String mode = 'local',
   int port = 2080,
   String? password,
@@ -43,6 +44,12 @@ J config(
   String? api,
   bool doh = false,
 }) {
+  if (via != null &&
+      (pool.isNotEmpty ||
+          via['type'] == 'wireguard' ||
+          out['type'] == 'wireguard' ||
+          jsonEncode(via) == jsonEncode(out)))
+    bad();
   final tun = mode == 'tun';
   return {
     'log': {'level': 'warn'},
@@ -72,11 +79,11 @@ J config(
     ],
     if (pool.isEmpty && out['type'] == 'wireguard')
       'endpoints': [
-        {...out, 'tag': 'proxy'},
+        {...out, 'tag': 'proxy', if (via != null) 'detour': 'upstream'},
       ],
     'outbounds': [
       if (pool.isEmpty && out['type'] != 'wireguard')
-        {...out, 'tag': 'proxy'}
+        {...out, 'tag': 'proxy', if (via != null) 'detour': 'upstream'}
       else if (pool.isNotEmpty) ...[
         {
           'type': 'urltest',
@@ -88,6 +95,7 @@ J config(
         },
         for (int i = 0; i < pool.length; i++) {...pool[i], 'tag': 'node-$i'},
       ],
+      if (via != null) {...via, 'tag': 'upstream'},
       {'type': 'direct', 'tag': 'direct'},
     ],
     'dns': {
@@ -151,12 +159,20 @@ class Engine {
     if (state['pool'] == true && (x || pool.length < 2 || pool.length > 20))
       bad();
     if (pool.any((p) => p['type'] == 'wireguard')) bad();
+    final via = state['via'] == null
+        ? null
+        : (state['profiles'] as List)
+              .where((v) => v['id'] == state['via'])
+              .firstOrNull;
+    if (state['via'] != null && (x || via == null || via['id'] == p['id']))
+      bad();
     final json = jsonEncode(
       x
           ? xconfig(p['out'], port, password)
           : config(
               p['out'],
               pool: pool,
+              via: via?['out'],
               mode: mode,
               port: port,
               password: password,
@@ -182,6 +198,7 @@ class Engine {
         bad();
       if (await listening(port) || !x && await listening(2091))
         throw StateError('Port in use');
+      await preflight(binary(x ? 'xray' : 'sing-box'), x, json);
       final proc = await Process.start(
         binary(x ? 'xray' : 'sing-box'),
         x ? ['run', '-c', 'stdin:', '-format', 'json'] : ['run', '-c', 'stdin'],
@@ -200,7 +217,7 @@ class Engine {
         await proc.stdin.close();
         for (int i = 0; i < 80 && process == proc; i++) {
           await Future.delayed(const Duration(milliseconds: 100));
-          if (await listening(port) && process == proc) {
+          if (await socksReady(port) && process == proc) {
             active = p['id'];
             since = DateTime.now();
             return;
@@ -379,5 +396,45 @@ extension Metrics on Engine {
     } finally {
       client.close(force: true);
     }
+  }
+}
+
+Future<void> preflight(String exe, bool x, String input) async {
+  final process = await Process.start(
+    exe,
+    x
+        ? ['run', '-test', '-c', 'stdin:', '-format', 'json']
+        : ['check', '-c', 'stdin'],
+  );
+  process.stdout.drain<void>();
+  process.stderr.drain<void>();
+  try {
+    process.stdin.add(utf8.encode(input));
+    await process.stdin.close().timeout(const Duration(seconds: 4));
+    if (await process.exitCode.timeout(const Duration(seconds: 8)) != 0) bad();
+  } finally {
+    process.kill();
+  }
+}
+
+Future<bool> socksReady(int port) async {
+  Socket? socket;
+  try {
+    socket = await Socket.connect(
+      '127.0.0.1',
+      port,
+      timeout: const Duration(milliseconds: 250),
+    );
+    socket.add([5, 1, 0]);
+    final bytes = await socket
+        .expand((e) => e)
+        .take(2)
+        .toList()
+        .timeout(const Duration(milliseconds: 500));
+    return bytes.length == 2 && bytes[0] == 5 && bytes[1] == 0;
+  } catch (_) {
+    return false;
+  } finally {
+    socket?.destroy();
   }
 }

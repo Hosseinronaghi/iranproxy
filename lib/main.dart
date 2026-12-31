@@ -1027,6 +1027,7 @@ class _AppState extends State<App> {
         onChanged: online || disable
             ? null
             : (v) => act(() {
+                if (key == 'pool' && v) s.remove('via');
                 s[key] = v;
               }),
       );
@@ -1069,6 +1070,7 @@ class _AppState extends State<App> {
                   if (v) {
                     s['mode'] = 'local';
                     s.remove('domains');
+                    s.remove('via');
                     for (final k in ['iran', 'lan', 'doh', 'pool']) {
                       s[k] = false;
                     }
@@ -1100,6 +1102,46 @@ class _AppState extends State<App> {
                 ? null
                 : (v) => act(() {
                     s['mode'] = v;
+                  }),
+          ),
+        if (!x)
+          ListTile(
+            title: Text(t('سرور واسط زنجیره', 'First hop')),
+            subtitle: Text(
+              list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
+                  t('خاموش', 'Disabled'),
+            ),
+            onTap: online
+                ? null
+                : () => act(() async {
+                    final choice = await showDialog<String>(
+                      context: ui,
+                      builder: (c) => SimpleDialog(
+                        title: Text(t('سرور واسط', 'First hop')),
+                        children: [
+                          SimpleDialogOption(
+                            onPressed: () => Navigator.pop(c, ''),
+                            child: Text(t('خاموش', 'Disabled')),
+                          ),
+                          for (final p in list.where(
+                            (p) =>
+                                p['id'] != s['selected'] &&
+                                p['out']['type'] != 'wireguard',
+                          ))
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(c, p['id']),
+                              child: Text(p['name']),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (choice == null) return;
+                    if (choice.isEmpty) {
+                      s.remove('via');
+                    } else {
+                      s['via'] = choice;
+                      s['pool'] = false;
+                    }
                   }),
           ),
         toggle(
@@ -1198,11 +1240,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.3.0',
+            applicationVersion: '0.4.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.3.0')),
+        const Center(child: Text('IranProxy  ·  0.4.0')),
       ],
     );
   }

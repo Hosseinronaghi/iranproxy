@@ -19,6 +19,16 @@ void main() {
     final logs = await utf8.decoder.bind(proc.stderr).join();
     expect(await proc.exitCode, 0, reason: logs);
   }, skip: Platform.environment['SB'] == null);
+  test('two-hop configuration and loop rejection', () async {
+    final a = link('socks5://example.test:3210')['out'],
+        b = link('http://host.test:8080')['out'];
+    expect(() => config(a, via: a), throwsFormatException);
+    await preflight(
+      Platform.environment['SB']!,
+      false,
+      jsonEncode(config(a, via: b)),
+    );
+  }, skip: Platform.environment['SB'] == null);
   const uuid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   for (final x in [true, false]) {
     for (final u in [

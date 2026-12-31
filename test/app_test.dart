@@ -1,0 +1,100 @@
+import 'dart:ffi' show DynamicLibrary;
+import 'package:sqlite3/open.dart';
+import 'dart:convert';
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:iranproxy/main.dart';
+import 'package:iranproxy/vault.dart';
+import 'package:iranproxy/profiles.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+void main() {
+  late Vault vault;
+  open.overrideFor(
+    OperatingSystem.linux,
+    () => DynamicLibrary.open('libsqlite3.so.0'),
+  );
+  setUp(() async {
+    vault = Vault(
+      sqlite3.openInMemory(),
+      await AesGcm.with256bits().newSecretKey(),
+    );
+  });
+  tearDown(() {
+    vault.db.dispose();
+  });
+  const link1 = 'socks5://user:secret@example.test:8888#Test';
+  test('encrypted persistence and tamper detection', () async {
+    final s = await vault.load();
+    merge(s, parse(link1).$1);
+    await vault.save(s);
+    expect((await vault.load())['profiles'].single['source'], link1);
+    final box = vault.db.select('select box from state').first['box'];
+    expect(latin1.decode(box), isNot(contains('secret')));
+    box[0] ^= 1;
+    vault.db.execute('update state set box=?', [box]);
+    await expectLater(
+      vault.load(),
+      throwsA(isA<SecretBoxAuthenticationError>()),
+    );
+  });
+  test('merge preserves favorite and shared ownership', () async {
+    final s = await vault.load();
+    merge(s, parse(link1).$1, feed: 'a');
+    final p = s['profiles'].first;
+    p['star'] = true;
+    merge(s, parse(link1).$1, feed: 'b');
+    merge(s, [], feed: 'a');
+    expect(p['owners'], ['b']);
+    merge(s, [], feed: 'b');
+    expect(s['profiles'].single['star'], true);
+  });
+  test('base64, deduplication and mixed invalid input', () {
+    final (items, bad) = parse(
+      base64Encode(utf8.encode('$link1\n$link1\nnot-a-profile')),
+    );
+    expect(items.length, 1);
+    expect(bad, 1);
+  });
+  test('reject unsafe outbound fields and invalid ports', () {
+    for (final v in [
+      'http://local:0',
+      'ss://broken',
+      '{"type":"ssh","server":"a","server_port":22,"private_key_path":"/tmp/key"}',
+      'vless://abc@test:80?type=unknown',
+    ]) {
+      expect(() => parse(v), throwsFormatException);
+    }
+  });
+  test('clash yaml', () {
+    expect(
+      parse(
+        'proxies:\n  - {name: one, type: socks5, server: host.test, port: 1080}',
+      ).$1.single['name'],
+      'one',
+    );
+  });
+  for (final width in [360.0, 1150.0]) {
+    testWidgets('RTL and English navigation $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 740);
+      addTearDown(tester.view.reset);
+      final s = await vault.load();
+      merge(s, parse(link1).$1);
+      await tester.pumpWidget(App(vault, s));
+      await tester.pumpAndSettle();
+      expect(find.text('IranProxy'), findsOneWidget);
+      await tester.tap(find.text('سرورها').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Test'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.language));
+      await tester.pumpAndSettle();
+      expect(find.text('Servers'), findsWidgets);
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Xray'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+}

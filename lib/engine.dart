@@ -5,132 +5,321 @@ import 'package:flutter/services.dart';
 import 'profiles.dart';
 import 'vault.dart';
 
-String token()=>List.generate(24,(_)=>Random.secure().nextInt(256).toRadixString(16).padLeft(2,'0')).join();
-J config(J out,{String mode='local',int port=2080,String? password,bool lan=false,bool iran=false,String? api,bool doh=false}){
- final tun=mode=='tun';
- return {
- 'log':{'level':'warn'},
- if(api!=null)'experimental':{'clash_api':{'external_controller':'127.0.0.1:2091','secret':api}},
- 'inbounds':[
- {'type':'mixed','listen':'127.0.0.1','listen_port':port,if(mode=='system')'set_system_proxy':true,
- if(password!=null)'users':[{'username':'iran','password':password}]},
- if(tun){'type':'tun','address':['172.30.0.1/30','fdfe:dcba:9876::1/126'],'auto_route':true,'strict_route':true,'stack':'mixed'}],
- 'outbounds':[{...out,'tag':'proxy'},{'type':'direct','tag':'direct'}],
- 'dns':{'servers':[{'type':'local','tag':'bootstrap'},if(doh){'type':'https','tag':'secure','server':'1.1.1.1','path':'/dns-query','detour':'proxy'}],'final':doh?'secure':'bootstrap'},
- 'route':{'default_domain_resolver':'bootstrap','final':'proxy','auto_detect_interface':tun,
- 'rules':[
- if(doh||iran){'action':'sniff'},
- if(doh){'port':53,'action':'hijack-dns'},
- if(iran){'domain_suffix':['.ir'],'outbound':'direct'},
- if(lan){'ip_is_private':true,'outbound':'direct'}
- ]}
- };
+String token() => List.generate(
+  24,
+  (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
+J config(
+  J out, {
+  String mode = 'local',
+  int port = 2080,
+  String? password,
+  bool lan = false,
+  bool iran = false,
+  String? api,
+  bool doh = false,
+}) {
+  final tun = mode == 'tun';
+  return {
+    'log': {'level': 'warn'},
+    if (api != null)
+      'experimental': {
+        'clash_api': {'external_controller': '127.0.0.1:2091', 'secret': api},
+      },
+    'inbounds': [
+      {
+        'type': 'mixed',
+        'listen': '127.0.0.1',
+        'listen_port': port,
+        if (mode == 'system') 'set_system_proxy': true,
+        if (password != null)
+          'users': [
+            {'username': 'iran', 'password': password},
+          ],
+      },
+      if (tun)
+        {
+          'type': 'tun',
+          'address': ['172.30.0.1/30', 'fdfe:dcba:9876::1/126'],
+          'auto_route': true,
+          'strict_route': true,
+          'stack': 'mixed',
+        },
+    ],
+    'outbounds': [
+      {...out, 'tag': 'proxy'},
+      {'type': 'direct', 'tag': 'direct'},
+    ],
+    'dns': {
+      'servers': [
+        {'type': 'local', 'tag': 'bootstrap'},
+        if (doh)
+          {
+            'type': 'https',
+            'tag': 'secure',
+            'server': '1.1.1.1',
+            'path': '/dns-query',
+            'detour': 'proxy',
+          },
+      ],
+      'final': doh ? 'secure' : 'bootstrap',
+    },
+    'route': {
+      'default_domain_resolver': 'bootstrap',
+      'final': 'proxy',
+      'auto_detect_interface': tun,
+      'rules': [
+        if (doh || iran) {'action': 'sniff'},
+        if (doh) {'port': 53, 'action': 'hijack-dns'},
+        if (iran)
+          {
+            'domain_suffix': ['.ir'],
+            'outbound': 'direct',
+          },
+        if (lan) {'ip_is_private': true, 'outbound': 'direct'},
+      ],
+    },
+  };
 }
+
 class Engine {
- static const channel=MethodChannel('org.iranproxy/tunnel');
- Process? process;
- String? secret;
- String? active;
- DateTime? since;
- static String binary(String name){
- final dir=File(Platform.resolvedExecutable).parent;
- return '${dir.path}/$name${Platform.isWindows?".exe":""}';
- }
- Future<void> start(J p,J state)async{
- if(active!=null)throw StateError('Busy');
- final android=Platform.isAndroid;
- final password=android?token():null;
- final x=state['xray']==true;
- final mode=android?'local':state['mode'] as String;
- final port=android?20000+Random.secure().nextInt(25000):2080;
- secret=x?null:token();
- final json=jsonEncode(x?xconfig(p['out'],port,password):config(p['out'],mode:mode,port:port,password:password,api:secret,lan:state['lan']==true,iran:state['iran']==true,doh:state['doh']==true));
- if(android){
- await channel.invokeMethod('start',{'json':json,'port':port,'password':password,'xray':x,'exclude':state['exclude']??''});
- }else{
- if(x&&(mode!='local'||['iran','lan','doh'].any((k)=>state[k]==true)))bad();
- if(await listening(port)||!x&&await listening(2091))throw StateError('Port in use');
- final proc=await Process.start(binary(x?'xray':'sing-box'),x?['run','-c','stdin:','-format','json']:['run','-c','stdin']);
- process=proc;
- proc.stdout.drain<void>();proc.stderr.drain<void>();
- proc.exitCode.then((_){if(process==proc){process=null;active=null;}});
- try{
- proc.stdin.add(utf8.encode(json));await proc.stdin.close();
- for(int i=0;i<80&&process==proc;i++){
- await Future.delayed(const Duration(milliseconds:100));
- if(await listening(port)&&process==proc){active=p['id'];since=DateTime.now();return;}
- }
- throw StateError('Core unavailable');
- }catch(_){await stop();rethrow;}
- }
- active=p['id'];since=DateTime.now();
- }
- Future<void> stop()async{
- if(Platform.isAndroid)await channel.invokeMethod('stop');
- final proc=process;
- if(proc!=null){proc.kill();await proc.exitCode.timeout(const Duration(seconds:4),onTimeout:(){proc.kill(ProcessSignal.sigkill);return -1;});}
- process=null;active=null;since=null;
- }
-}
-Future<bool> listening(int port)async{
- try{(await Socket.connect('127.0.0.1',port,timeout:const Duration(milliseconds:200))).destroy();return true;}catch(_){return false;}
+  static const channel = MethodChannel('org.iranproxy/tunnel');
+  Process? process;
+  String? secret;
+  String? active;
+  DateTime? since;
+  static String binary(String name) {
+    final dir = File(Platform.resolvedExecutable).parent;
+    return '${dir.path}/$name${Platform.isWindows ? ".exe" : ""}';
+  }
+
+  Future<void> start(J p, J state) async {
+    if (active != null) throw StateError('Busy');
+    final android = Platform.isAndroid;
+    final password = android ? token() : null;
+    final x = state['xray'] == true;
+    final mode = android ? 'local' : state['mode'] as String;
+    final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
+    secret = x ? null : token();
+    final json = jsonEncode(
+      x
+          ? xconfig(p['out'], port, password)
+          : config(
+              p['out'],
+              mode: mode,
+              port: port,
+              password: password,
+              api: secret,
+              lan: state['lan'] == true,
+              iran: state['iran'] == true,
+              doh: state['doh'] == true,
+            ),
+    );
+    if (android) {
+      await channel.invokeMethod('start', {
+        'json': json,
+        'port': port,
+        'password': password,
+        'xray': x,
+        'exclude': state['exclude'] ?? '',
+      });
+    } else {
+      if (x &&
+          (mode != 'local' ||
+              ['iran', 'lan', 'doh'].any((k) => state[k] == true)))
+        bad();
+      if (await listening(port) || !x && await listening(2091))
+        throw StateError('Port in use');
+      final proc = await Process.start(
+        binary(x ? 'xray' : 'sing-box'),
+        x ? ['run', '-c', 'stdin:', '-format', 'json'] : ['run', '-c', 'stdin'],
+      );
+      process = proc;
+      proc.stdout.drain<void>();
+      proc.stderr.drain<void>();
+      proc.exitCode.then((_) {
+        if (process == proc) {
+          process = null;
+          active = null;
+        }
+      });
+      try {
+        proc.stdin.add(utf8.encode(json));
+        await proc.stdin.close();
+        for (int i = 0; i < 80 && process == proc; i++) {
+          await Future.delayed(const Duration(milliseconds: 100));
+          if (await listening(port) && process == proc) {
+            active = p['id'];
+            since = DateTime.now();
+            return;
+          }
+        }
+        throw StateError('Core unavailable');
+      } catch (_) {
+        await stop();
+        rethrow;
+      }
+    }
+    active = p['id'];
+    since = DateTime.now();
+  }
+
+  Future<void> stop() async {
+    if (Platform.isAndroid) await channel.invokeMethod('stop');
+    final proc = process;
+    if (proc != null) {
+      proc.kill();
+      await proc.exitCode.timeout(
+        const Duration(seconds: 4),
+        onTimeout: () {
+          proc.kill(ProcessSignal.sigkill);
+          return -1;
+        },
+      );
+    }
+    process = null;
+    active = null;
+    since = null;
+  }
 }
 
-J xconfig(J out,int port,String? password){
- final type=out['type'],tls=out['tls'],tr=out['transport'],reality=tls?['reality'];
- if(!['vmess','vless','trojan','shadowsocks','http','socks'].contains(type)|| ![null,'ws','grpc'].contains(tr?['type']))bad();
- final server={'address':out['server'],'port':out['server_port']};
- final uuid=type=='vmess'||type=='vless';
- return {
- 'log':{'loglevel':'warning'},
- 'inbounds':[{'listen':'127.0.0.1','port':port,'protocol':'socks','settings':{'udp':true,'auth':password==null?'noauth':'password',if(password!=null)'accounts':[{'user':'iran','pass':password}]}}],
- 'outbounds':[{'protocol':type,'settings':{
- ...server,
- if(uuid)...{'id':out['uuid'],if(type=='vless')'encryption':'none' else 'security':out['security']??'auto',if(out['flow']!=null)'flow':out['flow']}
- else if(out['username']!=null)...{'user':out['username'],'pass':out['password']??''}
- else if(out['password']!=null)'password':out['password'],if(type=='shadowsocks')'method':out['method']},
- 'streamSettings':{'network':tr?['type']??'tcp',
- if(tr?['type']=='ws')'wsSettings':{'path':tr['path'],'headers':tr['headers']??{}},
- if(tr?['type']=='grpc')'grpcSettings':{'serviceName':tr['service_name']},
- if(tls?['enabled']==true)...{'security':reality==null?'tls':'reality',
- (reality==null?'tlsSettings':'realitySettings'):{'serverName':tls['server_name'],'fingerprint':tls['utls']?['fingerprint']??'chrome',
- if(reality!=null)...{'publicKey':reality['public_key'],'shortId':reality['short_id']}}}
- }}]};
+Future<bool> listening(int port) async {
+  try {
+    (await Socket.connect(
+      '127.0.0.1',
+      port,
+      timeout: const Duration(milliseconds: 200),
+    )).destroy();
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
-Future<int> ping(J p) async{
- final s=Stopwatch()..start();
- try{
- final out=p['out'];
- final sock=await Socket.connect(out['server'],out['server_port'],timeout:const Duration(seconds:4));
- sock.destroy();return max(1,s.elapsedMilliseconds);
- }catch(_){return -1;}
+J xconfig(J out, int port, String? password) {
+  final type = out['type'],
+      tls = out['tls'],
+      tr = out['transport'],
+      reality = tls?['reality'];
+  if (![
+        'vmess',
+        'vless',
+        'trojan',
+        'shadowsocks',
+        'http',
+        'socks',
+      ].contains(type) ||
+      ![null, 'ws', 'grpc'].contains(tr?['type']))
+    bad();
+  final server = {'address': out['server'], 'port': out['server_port']};
+  final uuid = type == 'vmess' || type == 'vless';
+  return {
+    'log': {'loglevel': 'warning'},
+    'inbounds': [
+      {
+        'listen': '127.0.0.1',
+        'port': port,
+        'protocol': 'socks',
+        'settings': {
+          'udp': true,
+          'auth': password == null ? 'noauth' : 'password',
+          if (password != null)
+            'accounts': [
+              {'user': 'iran', 'pass': password},
+            ],
+        },
+      },
+    ],
+    'outbounds': [
+      {
+        'protocol': type,
+        'settings': {
+          ...server,
+          if (uuid) ...{
+            'id': out['uuid'],
+            if (type == 'vless')
+              'encryption': 'none'
+            else
+              'security': out['security'] ?? 'auto',
+            if (out['flow'] != null) 'flow': out['flow'],
+          } else if (out['username'] != null) ...{
+            'user': out['username'],
+            'pass': out['password'] ?? '',
+          } else if (out['password'] != null)
+            'password': out['password'],
+          if (type == 'shadowsocks') 'method': out['method'],
+        },
+        'streamSettings': {
+          'network': tr?['type'] ?? 'tcp',
+          if (tr?['type'] == 'ws')
+            'wsSettings': {'path': tr['path'], 'headers': tr['headers'] ?? {}},
+          if (tr?['type'] == 'grpc')
+            'grpcSettings': {'serviceName': tr['service_name']},
+          if (tls?['enabled'] == true) ...{
+            'security': reality == null ? 'tls' : 'reality',
+            (reality == null ? 'tlsSettings' : 'realitySettings'): {
+              'serverName': tls['server_name'],
+              'fingerprint': tls['utls']?['fingerprint'] ?? 'chrome',
+              if (reality != null) ...{
+                'publicKey': reality['public_key'],
+                'shortId': reality['short_id'],
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
 }
-Future<void> probe(List profiles)async{
- final queue=profiles.iterator;
- Future<void> worker()async{
- while(queue.moveNext()){
- final p=queue.current;
- p['ms']=await ping(p);
- }}
- await Future.wait(List.generate(8,(_)=>worker()));
+
+Future<int> ping(J p) async {
+  final s = Stopwatch()..start();
+  try {
+    final out = p['out'];
+    final sock = await Socket.connect(
+      out['server'],
+      out['server_port'],
+      timeout: const Duration(seconds: 4),
+    );
+    sock.destroy();
+    return max(1, s.elapsedMilliseconds);
+  } catch (_) {
+    return -1;
+  }
 }
+
+Future<void> probe(List profiles) async {
+  final queue = profiles.iterator;
+  Future<void> worker() async {
+    while (queue.moveNext()) {
+      final p = queue.current;
+      p['ms'] = await ping(p);
+    }
+  }
+
+  await Future.wait(List.generate(8, (_) => worker()));
+}
+
 extension Metrics on Engine {
- Future<(int,int)?> traffic()async{
- if(Platform.isAndroid){
- final vals=await Engine.channel.invokeListMethod<int>('stats');
- if(vals==null)return null;
- return (vals[1],vals[3]);
- }
- if(secret==null||process==null)return null;
- final client=HttpClient()..findProxy=(_)=>'DIRECT';
- try{
- final req=await client.getUrl(Uri.parse('http://127.0.0.1:2091/connections'));
- req.headers.set('Authorization','Bearer $secret');
- final res=await req.close();
- if(res.statusCode!=200)return null;
- final val=jsonDecode(await utf8.decoder.bind(res).join());
- return (val['uploadTotal'] as int,val['downloadTotal'] as int);
- }finally{client.close(force:true);}
- }
+  Future<(int, int)?> traffic() async {
+    if (Platform.isAndroid) {
+      final vals = await Engine.channel.invokeListMethod<int>('stats');
+      if (vals == null) return null;
+      return (vals[1], vals[3]);
+    }
+    if (secret == null || process == null) return null;
+    final client = HttpClient()..findProxy = (_) => 'DIRECT';
+    try {
+      final req = await client.getUrl(
+        Uri.parse('http://127.0.0.1:2091/connections'),
+      );
+      req.headers.set('Authorization', 'Bearer $secret');
+      final res = await req.close();
+      if (res.statusCode != 200) return null;
+      final val = jsonDecode(await utf8.decoder.bind(res).join());
+      return (val['uploadTotal'] as int, val['downloadTotal'] as int);
+    } finally {
+      client.close(force: true);
+    }
+  }
 }

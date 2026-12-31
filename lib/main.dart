@@ -1,10 +1,971 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'dart:ui' show AppExitResponse;
+import 'package:file_selector/file_selector.dart';
+import 'package:image/image.dart' as img;
+import 'package:zxing2/qrcode.dart' as zx;
+import 'package:qr_flutter/qr_flutter.dart';
 import 'vault.dart';
+import 'profiles.dart';
+import 'engine.dart';
+
 Future<void> main() async {
- WidgetsFlutterBinding.ensureInitialized();
- try {
- final vault=await Vault.open();
- final state=await vault.load();
- runApp(MaterialApp(home:Scaffold(body:Center(child:Text("IranProxy · ${state['profiles'].length}")))));
- }catch(_){runApp(const MaterialApp(home:Center(child:Text('Storage locked / مخزن قفل است'))));}
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final vault = await Vault.open();
+    runApp(App(vault, await vault.load()));
+  } catch (_) {
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(child: Text('Storage locked / مخزن قفل است')),
+        ),
+      ),
+    );
+  }
+}
+
+class App extends StatefulWidget {
+  final Vault vault;
+  final J state;
+  const App(this.vault, this.state, {super.key});
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> {
+  final nav = GlobalKey<NavigatorState>();
+  final notices = GlobalKey<ScaffoldMessengerState>();
+  final engine = Engine();
+  J get s => widget.state;
+  List get list => s['profiles'];
+  J? get selected => list.where((p) => p['id'] == s['selected']).firstOrNull;
+  bool get fa => s['lang'] == 'fa';
+  bool get online => engine.active != null;
+  String t(String f, String e) => fa ? f : e;
+  String number(Object value) => fa
+      ? '$value'.replaceAllMapped(
+          RegExp('[0-9]'),
+          (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m[0]!)],
+        )
+      : '$value';
+  String bytes(int n) => number(
+    n < 1024
+        ? '$n B'
+        : n < 1048576
+        ? '${(n / 1024).toStringAsFixed(1)} KB'
+        : '${(n / 1048576).toStringAsFixed(2)} MB',
+  );
+  int page = 0, up = 0, down = 0, rate = 0, ticks = 0;
+  String query = '';
+  bool busy = false, stars = false, polling = false;
+  late final Timer timer;
+  late final AppLifecycleListener listener;
+  BuildContext get ui => nav.currentContext!;
+  @override
+  void initState() {
+    super.initState();
+    listener = AppLifecycleListener(
+      onExitRequested: () async {
+        try {
+          await engine.stop();
+          await widget.vault.save(s);
+          return AppExitResponse.exit;
+        } catch (_) {
+          return AppExitResponse.cancel;
+        }
+      },
+    );
+    timer = Timer.periodic(const Duration(seconds: 1), (_) => tick());
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    listener.dispose();
+    super.dispose();
+  }
+
+  void notice(String m) => notices.currentState
+    ?..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(m)));
+  Future<void> act(FutureOr<void> Function() f) async {
+    if (busy || !mounted) return;
+    setState(() => busy = true);
+    final before = jsonEncode(s);
+    try {
+      await f();
+      if (jsonEncode(s) != before) await widget.vault.save(s);
+    } catch (_) {
+      s
+        ..clear()
+        ..addAll(jsonDecode(before));
+      notice(
+        t(
+          'عملیات انجام نشد. ورودی، اتصال و تنظیمات هسته را بررسی کنید.',
+          'Action failed. Check the input, network and core settings.',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> tick() async {
+    if (busy || polling || !mounted) return;
+    ticks++;
+    if (ticks % 60 == 1 && s['auto'] == true) {
+      final due = (s['feeds'] as List)
+          .where(
+            (f) => DateTime.now().millisecondsSinceEpoch - f['last'] > 21600000,
+          )
+          .firstOrNull;
+      if (due != null && !online) {
+        await act(() => refresh(s, due['url']));
+        return;
+      }
+    }
+    if (!online && !Platform.isAndroid) {
+      if (engine.since != null) {
+        engine.since = null;
+        setState(() {});
+      }
+      return;
+    }
+    polling = true;
+    try {
+      final data = await engine.traffic().timeout(const Duration(seconds: 3));
+      if (!mounted || busy) return;
+      if (data == null && Platform.isAndroid) {
+        engine.active = null;
+        engine.since = null;
+      }
+      if (data != null) {
+        engine.active ??= s['selected'] ?? 'vpn';
+        engine.since ??= DateTime.now();
+        final delta = data.$1 + data.$2 - up - down;
+        rate = delta < 0 ? 0 : delta;
+        up = data.$1;
+        down = data.$2;
+        final day = DateTime.now().toIso8601String().substring(0, 10);
+        if (rate > 0) {
+          final h = s['history'];
+          h[day] = (h[day] ?? 0) + rate;
+          if (ticks % 15 == 0) await widget.vault.save(s);
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      rate = 0;
+    } finally {
+      polling = false;
+    }
+  }
+
+  Future<String?> prompt(
+    String title, {
+    String initial = '',
+    int lines = 1,
+    bool secret = false,
+  }) async {
+    var value = initial;
+    return showDialog<String>(
+      context: ui,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 420,
+          child: TextFormField(
+            initialValue: value,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            obscureText: secret,
+            maxLines: lines,
+            textDirection: TextDirection.ltr,
+            onChanged: (v) => value = v,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(t('لغو', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, value.trim()),
+            child: Text(t('تأیید', 'OK')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> confirm(String message) async =>
+      await showDialog<bool>(
+        context: ui,
+        builder: (c) => AlertDialog(
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(t('لغو', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t('ادامه', 'Continue')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  Future<void> import(String kind) async {
+    String? value;
+    if (kind == 'paste') {
+      value = (await Clipboard.getData('text/plain'))?.text;
+    } else if (kind == 'file' || kind == 'qr') {
+      final f = await openFile();
+      if (f == null) return;
+      if (await f.length() > 4194304) bad();
+      final data = await f.readAsBytes();
+      if (kind == 'qr') {
+        final pic = img.decodeImage(data)!;
+        final source = zx.RGBLuminanceSource(
+          pic.width,
+          pic.height,
+          pic
+              .convert(numChannels: 4)
+              .getBytes(order: img.ChannelOrder.rgba)
+              .buffer
+              .asInt32List(),
+        );
+        value = zx.QRCodeReader()
+            .decode(zx.BinaryBitmap(zx.HybridBinarizer(source)))
+            .text;
+      } else {
+        value = utf8.decode(data);
+      }
+    } else if (kind == 'feed') {
+      final url = await prompt(
+        t('نشانی اشتراک HTTPS', 'HTTPS subscription URL'),
+        secret: true,
+      );
+      if (url != null) await refresh(s, url);
+      return;
+    } else {
+      value = await prompt(
+        t('لینک یا پیکربندی JSON', 'Links or JSON'),
+        lines: 5,
+      );
+    }
+    if (value == null) return;
+    final (items, skipped) = parse(value);
+    final count = list.length;
+    merge(s, items);
+    page = 1;
+    notice(
+      t(
+        '${number(list.length - count)} سرور جدید، ${number(skipped)} ورودی رد شد',
+        '${list.length - count} added · $skipped rejected',
+      ),
+    );
+  }
+
+  Future<void> action(J p, String key) async {
+    switch (key) {
+      case 'rename':
+        final v = await prompt(
+          t('نام سرور', 'Server name'),
+          initial: p['name'],
+        );
+        if (v != null && v.isNotEmpty) p['name'] = v;
+      case 'group':
+        p['group'] =
+            await prompt(t('نام پوشه', 'Folder'), initial: p['group'] ?? '') ??
+            p['group'];
+      case 'edit':
+        final v = await prompt(
+          t('ویرایش کانفیگ محلی', 'Edit local profile'),
+          initial: p['source'],
+          lines: 6,
+        );
+        if (v == null) return;
+        final np = parse(v).$1.single;
+        if (list.any((x) => x != p && x['id'] == np['id'])) bad();
+        if (s['selected'] == p['id']) s['selected'] = np['id'];
+        p.addAll({'out': np['out'], 'id': np['id'], 'source': np['source']});
+      case 'delete':
+        if (await confirm(t('این سرور حذف شود؟', 'Remove this profile?'))) {
+          list.remove(p);
+          merge(s, []);
+        }
+      case 'share':
+        if (!await confirm(
+          t(
+            'کد شامل اطلاعات محرمانهٔ اتصال است. نمایش داده شود؟',
+            'The QR contains connection credentials. Show it?',
+          ),
+        ))
+          return;
+        if (!mounted) return;
+        await showDialog<void>(
+          context: ui,
+          builder: (c) => AlertDialog(
+            title: Text(p['name']),
+            content: QrImageView(
+              data: p['source'],
+              size: 240,
+              backgroundColor: Colors.white,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: p['source']));
+                  Navigator.pop(c);
+                },
+                child: Text(t('کپی لینک', 'Copy profile')),
+              ),
+            ],
+          ),
+        );
+    }
+  }
+
+  Future<void> connect() async {
+    if (online) {
+      await engine.stop();
+      up = down = rate = 0;
+      return;
+    }
+    if (selected == null) {
+      page = 1;
+      return;
+    }
+    up = down = rate = 0;
+    await engine.start(selected!, s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = [
+      t('اتصال', 'Connect'),
+      t('سرورها', 'Servers'),
+      t('اشتراک‌ها', 'Feeds'),
+      t('تنظیمات', 'Settings'),
+    ];
+    const icons = [
+      Icons.power_settings_new,
+      Icons.dns_outlined,
+      Icons.rss_feed,
+      Icons.tune,
+    ];
+    ThemeData theme(Brightness b) {
+      final dark = b == Brightness.dark;
+      return ThemeData(
+        useMaterial3: true,
+        fontFamily: 'Vazirmatn',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xff087e77),
+          brightness: b,
+        ),
+        scaffoldBackgroundColor: dark
+            ? const Color(0xff0e171d)
+            : const Color(0xfff2f6f7),
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent),
+      );
+    }
+
+    return MaterialApp(
+      navigatorKey: nav,
+      scaffoldMessengerKey: notices,
+      debugShowCheckedModeBanner: false,
+      title: 'IranProxy',
+      locale: Locale(s['lang']),
+      supportedLocales: const [Locale('fa'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      themeMode: ThemeMode.values[s['theme']],
+      theme: theme(Brightness.light),
+      darkTheme: theme(Brightness.dark),
+      home: LayoutBuilder(
+        builder: (c, box) {
+          final wide = box.maxWidth >= 800;
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text(
+                'IranProxy',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              actions: [
+                if (!online)
+                  PopupMenuButton<String>(
+                    enabled: !busy,
+                    tooltip: t('افزودن', 'Add'),
+                    icon: const Icon(Icons.add_circle_outline),
+                    onSelected: (k) => act(() => import(k)),
+                    itemBuilder: (_) =>
+                        {
+                              'manual': t('ورود دستی', 'Enter links'),
+                              'paste': t('از کلیپ‌بورد', 'Clipboard'),
+                              'file': t('فایل', 'File'),
+                              'qr': t('تصویر QR', 'QR image'),
+                              'feed': t('اشتراک', 'Subscription'),
+                            }.entries
+                            .map(
+                              (e) => PopupMenuItem(
+                                value: e.key,
+                                child: Text(e.value),
+                              ),
+                            )
+                            .toList(),
+                  ),
+                IconButton(
+                  tooltip: t('زبان', 'Language'),
+                  onPressed: busy
+                      ? null
+                      : () => act(() {
+                          s['lang'] = fa ? 'en' : 'fa';
+                        }),
+                  icon: const Icon(Icons.language),
+                ),
+                const SizedBox(width: 10),
+              ],
+            ),
+            body: SafeArea(
+              child: Row(
+                children: [
+                  if (wide)
+                    NavigationRail(
+                      labelType: NavigationRailLabelType.all,
+                      selectedIndex: page,
+                      onDestinationSelected: (i) => setState(() => page = i),
+                      destinations: [
+                        for (int i = 0; i < 4; i++)
+                          NavigationRailDestination(
+                            icon: Icon(icons[i]),
+                            label: Text(labels[i]),
+                          ),
+                      ],
+                    ),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 820),
+                        child: Column(
+                          children: [
+                            if (busy) const LinearProgressIndicator(),
+                            Expanded(
+                              child: IgnorePointer(
+                                ignoring: busy,
+                                child: switch (page) {
+                                  0 => home(c),
+                                  1 => servers(),
+                                  2 => feeds(),
+                                  _ => settings(),
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            bottomNavigationBar: wide
+                ? null
+                : NavigationBar(
+                    selectedIndex: page,
+                    onDestinationSelected: (i) => setState(() => page = i),
+                    destinations: [
+                      for (int i = 0; i < 4; i++)
+                        NavigationDestination(
+                          icon: Icon(icons[i]),
+                          label: labels[i],
+                        ),
+                    ],
+                  ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget section(String title) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 10),
+    child: Text(
+      title,
+      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+    ),
+  );
+  Widget home(BuildContext c) {
+    final colors = Theme.of(c).colorScheme;
+    final duration = DateTime.now()
+        .difference(engine.since ?? DateTime.now())
+        .toString()
+        .split('.')
+        .first;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final x = s['xray'] == true;
+    final endpoint = Platform.isAndroid
+        ? 'Android VPN'
+        : x
+        ? 'SOCKS5 · 127.0.0.1:2080'
+        : '${s['mode']} · 127.0.0.1:2080';
+    return ListView(
+      padding: const EdgeInsets.all(22),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(32),
+            gradient: const LinearGradient(
+              colors: [Color(0xff102739), Color(0xff125653)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Column(
+            children: [
+              Text(
+                online
+                    ? t('تونل فعال است', 'Tunnel active')
+                    : t('اتصال غیرفعال است', 'Disconnected'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                online ? number(duration) : endpoint,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(color: Color(0xffbde0df)),
+              ),
+              const SizedBox(height: 28),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: IconButton.filled(
+                  tooltip: online
+                      ? t('قطع', 'Disconnect')
+                      : t('اتصال', 'Connect'),
+                  style: IconButton.styleFrom(
+                    backgroundColor: online
+                        ? const Color(0xff98f5cf)
+                        : Colors.white,
+                    foregroundColor: const Color(0xff103946),
+                    fixedSize: const Size.square(116),
+                  ),
+                  onPressed: () => act(connect),
+                  icon: const Icon(Icons.power_settings_new_rounded, size: 58),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Text(
+                online
+                    ? t('برای قطع لمس کنید', 'Tap to stop')
+                    : selected == null
+                    ? t('ابتدا یک سرور اضافه کنید', 'Add a server to start')
+                    : t('برای اتصال لمس کنید', 'Tap to connect'),
+                style: const TextStyle(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.dns_outlined, color: colors.primary),
+            title: Text(
+              selected?['name'] ?? t('انتخاب سرور', 'Select a server'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              selected?['out']['type'] ?? t('بدون کانفیگ', 'No profiles'),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => page = 1),
+          ),
+        ),
+        if (!x || Platform.isAndroid) ...[
+          section(t('ترافیک تونل', 'Tunnel traffic')),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in [
+                (t('دریافت', 'Received'), bytes(down)),
+                (t('ارسال', 'Sent'), bytes(up)),
+                (t('سرعت', 'Speed'), '${bytes(rate)}/s'),
+                (t('امروز', 'Today'), bytes(s['history'][today] ?? 0)),
+              ])
+                Container(
+                  width: 145,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(m.$1),
+                      Text(
+                        m.$2,
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Text(
+          t(
+            'فعال بودن هسته به‌تنهایی دسترسی به اینترنت را تأیید نمی‌کند.',
+            'A running core does not verify Internet access.',
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget servers() {
+    final filtered = list
+        .where(
+          (p) =>
+              (!stars || p['star']) &&
+              [
+                p['name'],
+                p['group'],
+                p['out']['type'],
+                p['out']['server'],
+              ].join(' ').toLowerCase().contains(query.toLowerCase()),
+        )
+        .toList();
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextFormField(
+            initialValue: query,
+            onChanged: (v) => setState(() => query = v),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: t(
+                'جست‌وجوی نام، پوشه یا پروتکل',
+                'Name, folder, protocol',
+              ),
+              suffixIcon: IconButton(
+                onPressed: () => setState(() => stars = !stars),
+                icon: Icon(stars ? Icons.star : Icons.star_border),
+              ),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 12,
+          children: [
+            TextButton.icon(
+              onPressed: filtered.isEmpty
+                  ? null
+                  : () => act(() => probe(filtered)),
+              icon: const Icon(Icons.speed),
+              label: Text(t('تست TCP', 'TCP test')),
+            ),
+            TextButton(
+              onPressed: online || filtered.isEmpty
+                  ? null
+                  : () => act(() async {
+                      await probe(filtered);
+                      final ok = filtered.where((p) => p['ms'] > 0).toList()
+                        ..sort((a, b) => a['ms'].compareTo(b['ms']));
+                      if (ok.isEmpty) bad();
+                      s['selected'] = ok.first['id'];
+                      page = 0;
+                    }),
+              child: Text(t('کمترین تأخیر TCP', 'Lowest TCP latency')),
+            ),
+          ],
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    t(
+                      'برای افزودن سرور از دکمهٔ + استفاده کنید',
+                      'Use + to import servers',
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemBuilder: (c, i) {
+                    final p = filtered[i];
+                    return Card(
+                      child: ListTile(
+                        selected: p == selected,
+                        onTap: online
+                            ? null
+                            : () => act(() {
+                                s['selected'] = p['id'];
+                                page = 0;
+                              }),
+                        leading: IconButton(
+                          icon: Icon(
+                            p['star'] ? Icons.star : Icons.star_border,
+                          ),
+                          onPressed: () => act(() {
+                            p['star'] = !p['star'];
+                          }),
+                        ),
+                        title: Text(
+                          p['name'],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          [
+                            p['out']['type'],
+                            if (p['group'] != null) p['group'],
+                            if (p['ms'] != null)
+                              p['ms'] > 0 ? '${number(p['ms'])} ms' : '—',
+                          ].join(' · '),
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (k) => act(() => action(p, k)),
+                          itemBuilder: (_) =>
+                              {
+                                    'rename': t('نام', 'Rename'),
+                                    'group': t('پوشه', 'Folder'),
+                                    'share': t('اشتراک‌گذاری', 'Share'),
+                                    if (!online &&
+                                        p['owners'].length == 1 &&
+                                        p['owners'].first == 'local')
+                                      'edit': t('ویرایش', 'Edit'),
+                                    if (!online) 'delete': t('حذف', 'Delete'),
+                                  }.entries
+                                  .map(
+                                    (e) => PopupMenuItem(
+                                      value: e.key,
+                                      child: Text(e.value),
+                                    ),
+                                  )
+                                  .toList(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget feeds() => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      section(t('اشتراک‌ها', 'Subscriptions')),
+      FilledButton.icon(
+        onPressed: online ? null : () => act(() => import('feed')),
+        icon: const Icon(Icons.add),
+        label: Text(t('افزودن اشتراک', 'Add feed')),
+      ),
+      toggle(
+        'auto',
+        'به‌روزرسانی هر ۶ ساعت هنگام باز بودن برنامه و قطع تونل',
+        'Refresh every 6 hours while open and disconnected',
+      ),
+      for (final f in s['feeds'])
+        Card(
+          child: ListTile(
+            title: Text(Uri.parse(f['url']).host),
+            subtitle: Text(feedInfo(f)),
+            trailing: Wrap(
+              children: [
+                IconButton(
+                  onPressed: online
+                      ? null
+                      : () => act(() => refresh(s, f['url'])),
+                  icon: const Icon(Icons.refresh),
+                ),
+                IconButton(
+                  onPressed: online
+                      ? null
+                      : () => act(() async {
+                          if (await confirm(
+                            t(
+                              'اشتراک و سرورهای اختصاصی آن حذف شوند؟',
+                              'Remove feed and its exclusive servers?',
+                            ),
+                          )) {
+                            merge(s, [], feed: f['id']);
+                            s['feeds'].remove(f);
+                          }
+                        }),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+  String feedInfo(J f) {
+    final u = f['usage'];
+    return [
+      number(
+        DateTime.fromMillisecondsSinceEpoch(
+          f['last'],
+        ).toString().substring(0, 16),
+      ),
+      if (u['total'] != null)
+        '${bytes((u['upload'] ?? 0) + (u['download'] ?? 0))} / ${bytes(u['total'])}',
+      if ((u['expire'] ?? 0) > 0)
+        number(
+          DateTime.fromMillisecondsSinceEpoch(
+            u['expire'] * 1000,
+          ).toString().substring(0, 10),
+        ),
+    ].join('\n');
+  }
+
+  Widget toggle(String key, String f, String e, {bool disable = false}) =>
+      SwitchListTile(
+        title: Text(t(f, e)),
+        value: s[key] == true,
+        onChanged: online || disable
+            ? null
+            : (v) => act(() {
+                s[key] = v;
+              }),
+      );
+  Widget settings() {
+    final x = s['xray'] == true;
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        section(t('ظاهر', 'Appearance')),
+        SegmentedButton<int>(
+          segments: [
+            for (final entry in [
+              t('سیستم', 'System'),
+              t('روشن', 'Light'),
+              t('تیره', 'Dark'),
+            ].asMap().entries)
+              ButtonSegment(value: entry.key, label: Text(entry.value)),
+          ],
+          selected: {s['theme']},
+          onSelectionChanged: (v) => act(() {
+            s['theme'] = v.first;
+          }),
+        ),
+        section(t('هسته و مسیریابی', 'Core and routing')),
+        SwitchListTile(
+          title: const Text('Xray'),
+          subtitle: Text(
+            x
+                ? t(
+                    'فقط SOCKS5، بدون قواعد sing-box',
+                    'SOCKS5 only, no sing-box rules',
+                  )
+                : 'sing-box',
+          ),
+          value: x,
+          onChanged: online
+              ? null
+              : (v) => act(() {
+                  s['xray'] = v;
+                  if (v) {
+                    s['mode'] = 'local';
+                    for (final k in ['iran', 'lan', 'doh']) {
+                      s[k] = false;
+                    }
+                  }
+                }),
+        ),
+        if (!Platform.isAndroid)
+          DropdownButtonFormField<String>(
+            initialValue: s['mode'],
+            key: ValueKey(s['mode']),
+            items: [
+              for (final k in [
+                'local',
+                'system',
+                if (Platform.isWindows) 'tun',
+              ])
+                DropdownMenuItem(
+                  value: k,
+                  child: Text(
+                    {
+                      'local': t('پروکسی محلی', 'Local proxy'),
+                      'system': t('پروکسی سیستم', 'System proxy'),
+                      'tun': 'TUN · Administrator',
+                    }[k]!,
+                  ),
+                ),
+            ],
+            onChanged: online || x
+                ? null
+                : (v) => act(() {
+                    s['mode'] = v;
+                  }),
+          ),
+        toggle(
+          'iran',
+          'ارسال مستقیم دامنه‌های .ir',
+          'Send .ir domains directly',
+          disable: x,
+        ),
+        toggle(
+          'lan',
+          'دسترسی مستقیم به شبکهٔ محلی',
+          'Direct private network access',
+          disable: x,
+        ),
+        toggle(
+          'doh',
+          'ارسال DNS پورت ۵۳ از طریق HTTPS',
+          'Forward port 53 DNS over HTTPS',
+          disable: x,
+        ),
+        if (Platform.isAndroid)
+          ListTile(
+            title: Text(t('برنامه‌های خارج از تونل', 'Bypass applications')),
+            subtitle: Text(s['exclude'] ?? 'com.example.app, …'),
+            onTap: online
+                ? null
+                : () => act(() async {
+                    s['exclude'] =
+                        await prompt(
+                          t(
+                            'شناسه‌ها با ویرگول انگلیسی',
+                            'Comma-separated package IDs',
+                          ),
+                          initial: s['exclude'] ?? '',
+                        ) ??
+                        s['exclude'];
+                  }),
+          ),
+        section(t('مصرف روزانهٔ ثبت‌شده', 'Recorded daily usage')),
+        for (final d in (s['history'] as Map).keys.toList().reversed.take(30))
+          ListTile(
+            title: Text(number(d)),
+            trailing: Text(bytes(s['history'][d])),
+          ),
+        const Divider(),
+        const Center(child: Text('IranProxy  ·  0.1.0')),
+      ],
+    );
+  }
 }

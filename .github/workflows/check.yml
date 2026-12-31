@@ -66,6 +66,10 @@ jobs:
           codesign --force --deep --sign - "$app"
           ditto -c -k --keepParent "$app" IranProxy-macos.zip
       - run: python tool/audit.py ${{ matrix.target }}
+      - if: matrix.target == 'macos'
+        run: |
+          bash tool/macos.sh
+          mv IranProxy-macos.zip build/universal-check.zip
       - uses: actions/upload-artifact@v4
         with:
           name: IranProxy-${{ matrix.target }}-internal

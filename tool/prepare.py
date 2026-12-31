@@ -54,6 +54,7 @@ if target=='android':
     run(ndk,'-C',src,'NDK_PROJECT_PATH=.','APP_BUILD_SCRIPT=Android.mk','NDK_APPLICATION_MK=Application.mk','APP_ABI=arm64-v8a','-j2')
     shutil.copy(src/'libs/arm64-v8a/libhev-socks5-tunnel.so',folder)
 elif target=='macos':
+    shutil.copy('native/AppDelegate.swift','macos/Runner/AppDelegate.swift')
     for file in P('macos/Runner').glob('*.entitlements'):
         replace(file,'<key>com.apple.security.app-sandbox</key>','<key>com.apple.security.network.client</key>')
     replace('macos/Runner/Info.plist','<dict>','<dict>\n<key>NSCameraUsageDescription</key><string>Scan a proxy profile QR code</string><key>CFBundleDisplayName</key><string>IranProxy</string>')

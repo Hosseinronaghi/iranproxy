@@ -1250,11 +1250,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.6.0',
+            applicationVersion: '0.7.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.6.0')),
+        const Center(child: Text('IranProxy  ·  0.7.0')),
       ],
     );
   }

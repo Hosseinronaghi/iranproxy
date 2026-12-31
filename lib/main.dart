@@ -1,3 +1,4 @@
+import 'dashboard.dart';
 import 'ovpn.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter/foundation.dart'
@@ -63,6 +64,7 @@ class _AppState extends State<App> {
   final notices = GlobalKey<ScaffoldMessengerState>();
   final engine = Engine();
   final usage = Usage();
+  final issues = <String>[];
   bool locked = false, checking = false;
   Future<bool> identify() async {
     if (checking) return false;
@@ -113,6 +115,7 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
+    if (const bool.fromEnvironment('IRAN_LITE')) s['xray'] = false;
     locked = s['lock'] == true;
     listener = AppLifecycleListener(
       onPause: guard,
@@ -148,16 +151,36 @@ class _AppState extends State<App> {
     try {
       await f();
       if (jsonEncode(s) != before) await widget.vault.save(s);
-    } catch (_) {
+    } catch (e) {
+      final label = switch (e) {
+        FormatException() => t(
+          'فرمت یا تنظیمات ناسازگار',
+          'Invalid profile or settings',
+        ),
+        PlatformException() => t(
+          'خطا در سرویس سیستم',
+          'Platform service failed',
+        ),
+        ProcessException() => t(
+          'هسته یا برنامهٔ مورد نیاز در دسترس نیست',
+          'Required application is unavailable',
+        ),
+        SocketException() => t(
+          'سرویس شبکه در دسترس نیست',
+          'Network service unavailable',
+        ),
+        TimeoutException() => t('زمان انتظار به پایان رسید', 'Timed out'),
+        _ => t('عملیات ناموفق', 'Action failed'),
+      };
+      issues.insert(
+        0,
+        '${DateTime.now().toLocal().toString().substring(11, 19)} · $label',
+      );
+      if (issues.length > 20) issues.removeLast();
       s
         ..clear()
         ..addAll(jsonDecode(before));
-      notice(
-        t(
-          'عملیات انجام نشد. ورودی، اتصال و تنظیمات هسته را بررسی کنید.',
-          'Action failed. Check the input, network and core settings.',
-        ),
-      );
+      notice(label);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -492,12 +515,32 @@ class _AppState extends State<App> {
         useMaterial3: true,
         fontFamily: 'Vazirmatn',
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xff087e77),
+          seedColor: const Color(0xff007e71),
           brightness: b,
         ),
         scaffoldBackgroundColor: dark
-            ? const Color(0xff0e171d)
-            : const Color(0xfff2f6f7),
+            ? const Color(0xff0c141c)
+            : const Color(0xfff0f4f7),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          color: dark ? const Color(0xff18232c) : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          elevation: 0,
+          height: 70,
+          backgroundColor: dark ? const Color(0xff131d27) : Colors.white,
+        ),
+        inputDecorationTheme: InputDecorationThemeData(
+          filled: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide.none,
+          ),
+        ),
         appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent),
       );
     }
@@ -544,6 +587,22 @@ class _AppState extends State<App> {
           final wide = box.maxWidth >= 800;
           return Scaffold(
             appBar: AppBar(
+              leading: Center(
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: Theme.of(c).colorScheme.primary,
+                  ),
+                  child: Icon(
+                    Icons.hub_outlined,
+                    color: Theme.of(c).colorScheme.onPrimary,
+                    size: 22,
+                  ),
+                ),
+              ),
+              titleSpacing: 2,
               title: const Text(
                 'IranProxy',
                 style: TextStyle(fontWeight: FontWeight.w800),
@@ -594,6 +653,8 @@ class _AppState extends State<App> {
                 children: [
                   if (wide)
                     NavigationRail(
+                      groupAlignment: -0.7,
+                      backgroundColor: Colors.transparent,
                       labelType: NavigationRailLabelType.all,
                       selectedIndex: page,
                       onDestinationSelected: (i) => setState(() => page = i),
@@ -611,7 +672,8 @@ class _AppState extends State<App> {
                         constraints: const BoxConstraints(maxWidth: 820),
                         child: Column(
                           children: [
-                            if (busy) const LinearProgressIndicator(),
+                            if (busy && ModalRoute.of(c)?.isCurrent == true)
+                              const LinearProgressIndicator(),
                             Expanded(
                               child: IgnorePointer(
                                 ignoring: busy,
@@ -659,202 +721,337 @@ class _AppState extends State<App> {
   );
   Widget home(BuildContext c) {
     final colors = Theme.of(c).colorScheme;
-    final duration = DateTime.now()
-        .difference(engine.since ?? DateTime.now())
-        .toString()
-        .split('.')
-        .first;
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    final x = s['xray'] == true;
-    final endpoint = Platform.isAndroid
+    final p = selected;
+    final ov = p?['out']['type'] == 'openvpn';
+    final external = ov && !Platform.isAndroid;
+    final auto = s['pool'] == true && !ov;
+    final x = s['xray'] == true && !ov;
+    final mode = ov
+        ? 'OpenVPN · ${p?['out']['protocol']}'
+        : Platform.isAndroid
         ? 'Android VPN'
         : x
         ? 'SOCKS5 · 127.0.0.1:2080'
-        : '${s['mode']} · 127.0.0.1:2080';
-    return ListView(
-      padding: const EdgeInsets.all(22),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(32),
-            gradient: const LinearGradient(
-              colors: [Color(0xff102739), Color(0xff125653)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Column(
-            children: [
-              Text(
-                online
-                    ? t('تونل فعال است', 'Tunnel active')
-                    : t('اتصال غیرفعال است', 'Disconnected'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                online ? number(duration) : endpoint,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(color: Color(0xffbde0df)),
-              ),
-              const SizedBox(height: 28),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: IconButton.filled(
-                  tooltip: online
-                      ? t('قطع', 'Disconnect')
-                      : t('اتصال', 'Connect'),
-                  style: IconButton.styleFrom(
-                    backgroundColor: online
-                        ? const Color(0xff98f5cf)
-                        : Colors.white,
-                    foregroundColor: const Color(0xff103946),
-                    fixedSize: const Size.square(116),
-                  ),
-                  onPressed: () => act(connect),
-                  icon: const Icon(Icons.power_settings_new_rounded, size: 58),
-                ),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                online
-                    ? t('برای قطع لمس کنید', 'Tap to stop')
-                    : selected == null
-                    ? t('ابتدا یک سرور اضافه کنید', 'Add a server to start')
-                    : t('برای اتصال لمس کنید', 'Tap to connect'),
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
+        : '${s['mode'].toUpperCase()} · 127.0.0.1:2080';
+    final clock = DateTime.now();
+    final duration = clock
+        .difference(engine.since ?? clock)
+        .toString()
+        .split('.')
+        .first;
+    final status = online
+        ? t('متصل', 'Connected')
+        : external
+        ? 'OpenVPN Connect'
+        : t('قطع', 'Disconnected');
+    final action = online
+        ? t('قطع اتصال', 'Disconnect')
+        : p == null
+        ? t('افزودن سرور', 'Add a server')
+        : external
+        ? t('باز کردن پروفایل', 'Open profile')
+        : t('اتصال', 'Connect');
+    final hero = AnimatedContainer(
+      duration: const Duration(milliseconds: 280),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: RadialGradient(
+          radius: 1.05,
+          colors: online
+              ? const [Color(0xff126f62), Color(0xff09242c)]
+              : const [Color(0xff244762), Color(0xff0b1929)],
         ),
-        const SizedBox(height: 16),
-        Card(
-          child: ListTile(
-            leading: Icon(Icons.dns_outlined, color: colors.primary),
-            title: Text(
-              s['pool'] == true
-                  ? t('انتخاب خودکار از ستاره‌دارها', 'Automatic · favorites')
-                  : selected?['name'] ?? t('انتخاب سرور', 'Select a server'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: SignalField(online)),
             ),
-            subtitle: Text(
-              s['pool'] == true
-                  ? 'URL Test'
-                  : selected?['out']['type'] ?? t('بدون کانفیگ', 'No profiles'),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() => page = 1),
           ),
-        ),
-        if (!x || Platform.isAndroid) ...[
-          section(t('ترافیک تونل', 'Tunnel traffic')),
-          if (online && !x && engine.localPort != null)
-            TextButton.icon(
-              icon: const Icon(Icons.download),
-              label: Text(t('آزمون دانلود ۲ مگابایتی', 'Test up to 2 MiB')),
-              onPressed: () => act(() async {
-                final v = await prompt(
-                  t('نشانی HTTPS فایل تست', 'HTTPS test file URL'),
-                );
-                if (v != null) {
-                  final speed = await downloadTest(engine, Uri.parse(v));
-                  notice('${bytes(speed)}/s');
-                }
-              }),
-            ),
-          if (online)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: SizedBox(
-                height: 62,
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final value in usage.samples)
-                        Expanded(
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 1),
-                            height:
-                                3 +
-                                58 *
-                                    value /
-                                    usage.samples.fold(
-                                      1,
-                                      (a, b) => a > b ? a : b,
-                                    ),
-                            decoration: BoxDecoration(
-                              color: value > 0
-                                  ? colors.primary
-                                  : colors.outlineVariant,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final m in [
-                (t('دریافت', 'Received'), bytes(down)),
-                (t('ارسال', 'Sent'), bytes(up)),
-                (t('سرعت', 'Speed'), '${bytes(rate)}/s'),
-                (t('امروز', 'Today'), bytes(s['history'][today] ?? 0)),
-                (
-                  t('۷ روز', '7 days'),
-                  bytes(totalFor(s['history'], DateTime.now(), 7)),
-                ),
-                (
-                  t('۳۰ روز', '30 days'),
-                  bytes(totalFor(s['history'], DateTime.now(), 30)),
-                ),
-              ])
-                Container(
-                  width: 145,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainer,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(m.$1),
-                      Text(
-                        m.$2,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: online
+                            ? const Color(0xff74fac1)
+                            : const Color(0xffbccbd9),
                       ),
-                    ],
+                      child: const SizedBox.square(dimension: 7),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      status,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 33),
+                Semantics(
+                  label: action,
+                  button: true,
+                  child: Material(
+                    elevation: 0,
+                    color: online ? const Color(0xffadffdb) : Colors.white,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => act(
+                        p == null && !online ? () => import('manual') : connect,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 114,
+                        child: Icon(
+                          p == null && !online
+                              ? Icons.add_rounded
+                              : external
+                              ? Icons.open_in_new_rounded
+                              : Icons.power_settings_new_rounded,
+                          size: 54,
+                          color: const Color(0xff0a303c),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(height: 29),
+                Text(
+                  online ? number(duration) : action,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  mode,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    color: Color(0xffc3d9eb),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
-        const SizedBox(height: 12),
-        Text(
-          t(
-            'فعال بودن هسته به‌تنهایی دسترسی به اینترنت را تأیید نمی‌کند.',
-            'A running core does not verify Internet access.',
+      ),
+    );
+    final server = Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: CircleAvatar(
+          backgroundColor: colors.primaryContainer,
+          child: Icon(
+            auto ? Icons.auto_awesome_rounded : Icons.dns_outlined,
+            color: colors.onPrimaryContainer,
           ),
-          textAlign: TextAlign.center,
         ),
-      ],
+        title: Text(
+          auto
+              ? t('انتخاب خودکار', 'Automatic')
+              : p?['name'] ?? t('انتخاب سرور', 'Choose a server'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          auto
+              ? 'URL Test'
+              : p == null
+              ? t('لینک، فایل یا QR', 'Link, file or QR')
+              : '${p['out']['type'].toUpperCase()}${(p['ms'] ?? 0) > 0 ? '   ·   ${number(p['ms'])} ms' : ''}',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => setState(() => page = 1),
+      ),
+    );
+    final data = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    t('ترافیک اتصال', 'Session traffic'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                if (online && !x && engine.localPort != null)
+                  IconButton(
+                    tooltip: t('تست دانلود تا ۲ مگابایت', 'Test up to 2 MiB'),
+                    onPressed: () => act(() async {
+                      final v = await prompt(
+                        t('نشانی HTTPS فایل تست', 'HTTPS test file URL'),
+                      );
+                      if (v != null)
+                        notice(
+                          '${bytes(await downloadTest(engine, Uri.parse(v)))}/s',
+                        );
+                    }),
+                    icon: const Icon(Icons.speed),
+                  ),
+              ],
+            ),
+            if (x && !Platform.isAndroid)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                child: Text(
+                  t(
+                    'آمار ترافیک Xray در دسکتاپ در دسترس نیست.',
+                    'Desktop Xray metrics are unavailable.',
+                  ),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Metric(
+                      t('دریافت', 'Received'),
+                      bytes(down),
+                      Icons.south_west_rounded,
+                    ),
+                  ),
+                  Expanded(
+                    child: Metric(
+                      t('ارسال', 'Sent'),
+                      bytes(up),
+                      Icons.north_east_rounded,
+                    ),
+                  ),
+                  Expanded(
+                    child: Metric(
+                      t('سرعت', 'Rate'),
+                      '${bytes(rate)}/s',
+                      Icons.bolt_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 42,
+                child: CustomPaint(
+                  painter: Wave(usage.samples, colors.primary),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                for (final days in [1, 7, 30])
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          days == 1
+                              ? t('امروز', 'Today')
+                              : t('${number(days)} روز', '$days days'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        FittedBox(
+                          child: Text(
+                            bytes(totalFor(s['history'], clock, days)),
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    final details = Column(
+      children: [server, const SizedBox(height: 12), data],
+    );
+    return LayoutBuilder(
+      builder: (_, box) => ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
+        children: [
+          if (box.maxWidth >= 740)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: hero),
+                const SizedBox(width: 16),
+                Expanded(child: details),
+              ],
+            )
+          else ...[
+            hero,
+            const SizedBox(height: 12),
+            details,
+          ],
+          const SizedBox(height: 14),
+          if (ov)
+            Text(
+              external
+                  ? t(
+                      'اتصال در OpenVPN Connect مدیریت می‌شود.',
+                      'Connect using OpenVPN Connect.',
+                    )
+                  : t(
+                      'تنظیمات شبکه از پروفایل OpenVPN خوانده می‌شود.',
+                      'Network settings follow the OpenVPN profile.',
+                    ),
+              textAlign: TextAlign.center,
+            ),
+          if (!online && p == null)
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: () => act(() => import('paste')),
+                  icon: const Icon(Icons.content_paste),
+                  label: Text(t('چسباندن', 'Paste')),
+                ),
+                TextButton.icon(
+                  onPressed: () => act(() => import('file')),
+                  icon: const Icon(Icons.file_open_outlined),
+                  label: Text(t('باز کردن فایل', 'Open file')),
+                ),
+              ],
+            ),
+          if (online)
+            Text(
+              t(
+                'فعال بودن تونل به معنی تأیید اینترنت نیست.',
+                'Tunnel status does not verify Internet access.',
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+            ),
+        ],
+      ),
     );
   }
 
@@ -969,6 +1166,7 @@ class _AppState extends State<App> {
                   itemBuilder: (c, i) {
                     final p = filtered[i];
                     return Card(
+                      margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
                       child: ListTile(
                         selected: p['id'] == s['selected'],
                         onTap: online
@@ -1051,7 +1249,11 @@ class _AppState extends State<App> {
       for (final f in s['feeds'])
         Card(
           child: ListTile(
-            title: Text(Uri.parse(f['url']).host),
+            title: Text(
+              Uri.parse(f['url']).host,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             subtitle: Text(feedInfo(f)),
             onTap: online
                 ? null
@@ -1198,33 +1400,37 @@ class _AppState extends State<App> {
           }),
         ),
         section(t('هسته و مسیریابی', 'Core and routing')),
-        SwitchListTile(
-          title: const Text('Xray'),
-          subtitle: Text(
-            x
-                ? t(
-                    'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
-                    'SOCKS5 with domain and LAN routing',
-                  )
-                : 'sing-box',
-          ),
-          value: x,
-          onChanged: online
-              ? null
-              : (v) => act(() {
-                  s['xray'] = v;
-                  if (v) {
-                    s['mode'] = 'local';
+        if (const bool.fromEnvironment('IRAN_LITE'))
+          const ListTile(title: Text('Lite · sing-box + OpenVPN'))
+        else
+          SwitchListTile(
+            title: const Text('Xray'),
+            subtitle: Text(
+              x
+                  ? t(
+                      'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
+                      'SOCKS5 with domain and LAN routing',
+                    )
+                  : 'sing-box',
+            ),
+            value: x,
+            onChanged: online
+                ? null
+                : (v) => act(() {
+                    s['xray'] = v;
+                    if (v) {
+                      s['mode'] = 'local';
 
-                    s.remove('via');
-                    for (final k in ['doh', 'pool']) {
-                      s[k] = false;
+                      s.remove('via');
+                      for (final k in ['doh', 'pool']) {
+                        s[k] = false;
+                      }
                     }
-                  }
-                }),
-        ),
+                  }),
+          ),
         if (!Platform.isAndroid)
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: s['mode'],
             key: ValueKey(s['mode']),
             items: [
@@ -1272,7 +1478,10 @@ class _AppState extends State<App> {
                           for (final p in list.where(
                             (p) =>
                                 p['id'] != s['selected'] &&
-                                p['out']['type'] != 'wireguard',
+                                ![
+                                  'wireguard',
+                                  'openvpn',
+                                ].contains(p['out']['type']),
                           ))
                             SimpleDialogOption(
                               onPressed: () => Navigator.pop(c, p['id']),
@@ -1330,6 +1539,7 @@ class _AppState extends State<App> {
         ),
         if (!x && s['doh'] == true)
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: s['resolver'] ?? 'https',
             items: [
               for (final v in ['https', 'tls', 'quic'])
@@ -1396,6 +1606,15 @@ class _AppState extends State<App> {
               in list.where((p) => s['totals'][p['id']] != null).take(30))
             ListTile(
               title: Text(p['name']),
+              subtitle: SizedBox(
+                height: 40,
+                child: CustomPaint(
+                  painter: Wave(
+                    seriesFor(s, p['id'], DateTime.now()),
+                    Theme.of(ui).colorScheme.primary,
+                  ),
+                ),
+              ),
               trailing: Text(bytes(s['totals'][p['id']])),
             ),
         ],
@@ -1406,15 +1625,39 @@ class _AppState extends State<App> {
             trailing: Text(bytes(s['history'][d])),
           ),
         const Divider(),
+        ExpansionTile(
+          title: Text(t('عیب‌یابی این جلسه', 'Session diagnostics')),
+          leading: const Icon(Icons.monitor_heart_outlined),
+          children: [
+            ListTile(
+              title: Text(Platform.operatingSystem),
+              subtitle: Text(
+                '${list.length} / ${s['feeds'].length} · ${engine.ovpn.attached
+                    ? 'OpenVPN'
+                    : x
+                    ? 'Xray'
+                    : 'sing-box'}',
+              ),
+            ),
+            if (issues.isEmpty)
+              ListTile(title: Text(t('خطایی ثبت نشده', 'No recorded errors'))),
+            for (final item in issues) ListTile(title: Text(item)),
+            if (issues.isNotEmpty)
+              TextButton(
+                onPressed: () => setState(issues.clear),
+                child: Text(t('پاک کردن', 'Clear')),
+              ),
+          ],
+        ),
         TextButton(
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.1.0',
+            applicationVersion: '1.2.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.1.0')),
+        const Center(child: Text('IranProxy  ·  1.2.0')),
       ],
     );
   }

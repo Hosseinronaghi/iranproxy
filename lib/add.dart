@@ -67,6 +67,10 @@ Future<String?> newProfile(BuildContext context, bool fa) {
             uuid = ['vless', 'vmess', 'tuic'].contains(protocol);
         final optional = ['vless', 'vmess', 'http'].contains(protocol);
         return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 18,
+          ),
           title: Text(t('سرور جدید', 'New server')),
           content: SingleChildScrollView(
             child: SizedBox(
@@ -75,6 +79,7 @@ Future<String?> newProfile(BuildContext context, bool fa) {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: protocol,
                     items: [
                       for (final k in [

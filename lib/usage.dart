@@ -35,9 +35,23 @@ class Usage {
       final key = dateKey(time);
       final h = s['history'];
       h[key] = (h[key] ?? 0) + delta;
+      final profileDays = s.putIfAbsent(
+        'profileDays',
+        () => <String, dynamic>{},
+      );
+      final days = profileDays.putIfAbsent(owner, () => <String, int>{});
+      days[key] = (days[key] ?? 0) + delta;
       final servers = s.putIfAbsent('totals', () => <String, dynamic>{});
       servers[owner] = (servers[owner] ?? 0) + delta;
     }
     return speed;
   }
+}
+
+List<int> seriesFor(J state, String key, DateTime end) {
+  final values = state['profileDays']?[key] ?? {};
+  return [
+    for (int i = 29; i >= 0; i--)
+      values[dateKey(DateTime(end.year, end.month, end.day - i))] ?? 0,
+  ];
 }

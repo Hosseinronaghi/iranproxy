@@ -6,6 +6,8 @@ from pathlib import Path
 
 target=sys.argv[1]
 path=Path({'android':'IranProxy-arm64.apk','windows':'IranProxy-windows-x64.zip','macos':'IranProxy-macos.zip'}[target])
+lite='--lite' in sys.argv
+if lite:path=Path('IranProxy-Lite-arm64.apk')
 with zipfile.ZipFile(path) as archive:
     corrupt=archive.testzip()
     if corrupt:
@@ -24,6 +26,11 @@ with zipfile.ZipFile(path) as archive:
         'macos':['iranproxy.app/Contents/MacOS/iranproxy','iranproxy.app/Contents/MacOS/sing-box',
                  'iranproxy.app/Contents/MacOS/xray','iranproxy.app/Contents/Info.plist']
     }
+    if target=='android':
+        assert any(k.endswith('libovpnexec.so') for k in files), 'Missing OpenVPN runtime'
+    if lite:
+        required['android'].remove('lib/arm64-v8a/libxray.so')
+        assert 'lib/arm64-v8a/libxray.so' not in files
     for name in required[target]:
         entry=files.get(name.lower())
         if entry is None or entry.file_size==0:

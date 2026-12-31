@@ -13,6 +13,8 @@ void main() {
     expect(state['totals'], {'a': 200, 'b': 70});
     expect(totalFor(state['history'], DateTime(2027, 1, 1), 7), 270);
     expect(totalFor(state['history'], DateTime(2027, 1, 1), 1), 70);
+    expect(seriesFor(state, 'b', DateTime(2027, 1, 1)).last, 70);
+    expect(seriesFor(state, 'a', DateTime(2027, 1, 1))[28], 200);
     u.reset();
     expect(u.samples.every((s) => s == 0), true);
   });

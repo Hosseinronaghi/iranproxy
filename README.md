@@ -1,6 +1,6 @@
 # IranProxy
 
-**نسخهٔ توسعهٔ خصوصی ۰٫۱٫۰** | Android arm64, Windows x64, macOS
+**نسخهٔ توسعهٔ خصوصی ۱٫۲٫۰** | Android arm64, Windows x64, macOS
 
 این پروژه هنوز نسخهٔ عمومی یا تضمین جلوگیری از نشت ترافیک ندارد. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
 
@@ -28,20 +28,30 @@ Use `python tool/prepare.py android`, `windows` or `macos` on the matching build
 | Stage | Implemented in development | Still required |
 |---|---|---|
 | 0.1 | Flutter, Persian and English, responsive navigation, themes, SQLite, AES-GCM with OS key storage | Native key storage and upgrade tests |
-| 0.2 | Single-peer WireGuard (without DNS or hooks), URI and batch import, QR images, bulk actions, files, favorites, filters, groups, profile QR, encrypted export | Camera, protocol-specific forms and broader compatibility |
-| 0.3 | HTTPS refresh with a size limit, shared ownership, usage metadata | Per-feed schedules, background jobs, full Clash support |
+| 0.2 | Single-peer WireGuard (without DNS or hooks), URI and batch import, QR images, bulk actions, files, favorites, filters, groups, profile QR, encrypted export | Additional transport-specific forms and device validation |
+| 0.3 | HTTPS refresh with a size limit, shared ownership, usage metadata | OS background jobs and full Clash support |
 | 0.4 | sing-box process, loopback mixed listener, stdin configuration | Extended transport and platform matrix |
 | 0.5 | Android VPN permission, foreground service, tun2socks, app exclusions | Device validation, revocation, reboot and network handoff |
-| 0.6 | Windows local, system and TUN configuration | Service, elevation, crash and proxy restoration tests, tray and installer |
+| 0.6 | Windows local, system and TUN configuration | Service, elevation and proxy restoration tests |
 | 0.7 | macOS desktop proxy configuration | Native packet tunnel, entitlements, signing, notarization and DMG |
-| 0.8 | Bounded TCP probes, automatic URL testing among favorites | Throughput, jitter, loss and historical scoring |
-| 0.9 | Optional direct LAN, custom suffix and .ir rules, HTTPS DNS for intercepted port 53 | Kill switch, verified leak prevention, domain/IP datasets, biometric lock |
+| 0.8 | Bounded TCP probes, automatic URL testing among favorites | UDP quality, packet loss and upload benchmark |
+| 0.9 | Optional direct LAN, custom suffix and .ir rules, HTTPS DNS for intercepted port 53 | Kill switch, verified leak prevention, domain/IP datasets, native lock validation |
 | 1.0 | Automated checks and internal build pipeline | Stable signing identity, regression and physical-device acceptance |
 | 1.1 | Xray adapter including basic XHTTP, SOCKS5 local listener | Full protocol parity, advanced XHTTP options and routing |
-| 1.2 | Live chart, per-profile totals and rolling usage for sing-box or Android | Per-server graphs, diagnostics and complete historical statistics |
+| 1.2 | Live chart, per-profile totals and rolling usage for sing-box or Android | Complete background statistics and desktop Xray metrics |
 
 ## Limits
 
 Only import profiles from trusted providers. The app may omit unsupported transport options. Machine-wide proxy settings or routes can require manual recovery after forced shutdown. Do not depend on fail-closed behavior. Android excludes the client itself to prevent loops. DNS bootstrap uses the local resolver. Traffic totals are sampled while the UI is active and may miss background activity. A single app instance is expected. Automatic feed updates run while the app is open and disconnected. No Xray desktop traffic API is enabled.
 
 Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-core](https://github.com/XTLS/Xray-core), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and the Flutter packages in pubspec.lock. Before external distribution, ship all required notices, licenses and corresponding source, review distribution terms and replace all development signing with persistent protected identities.
+
+## 1.2.0 internal build notes
+
+The dashboard adapts to compact and wide layouts. QR camera import is enabled on Android and macOS. A device authentication gate can be enabled in Settings. Feed intervals are configured by tapping a feed. Active automatic refresh is limited to a running, disconnected app. Three TCP attempts produce a failure ratio and latency variation, not a packet loss measurement. The sing-box download check is opt-in and reads up to approximately 2 MiB from a user-supplied HTTPS file.
+
+Import a trusted self-contained .ovpn file with embedded CA using + and File. The Android build includes openvpn_flutter 2.0.2 and its OpenVPN engine, including in Lite. Windows and macOS require OpenVPN Connect installed. The desktop handoff exports a temporary profile and requests deletion after 90 seconds. Force quitting may leave this file behind. OpenVPN uses its own routes and DNS. Do not import untrusted files. External scripts, referenced files, and unsupported options are rejected. The UI does not report a desktop handoff as an active tunnel.
+
+Android Lite omits Xray. Both packages share the application ID and build code. Install only one. The internal build defaults to an ephemeral development certificate. Upgrading earlier debug builds is not assured. Export an encrypted backup before switching. For a managed build, set IRAN_KEYSTORE to an absolute path and inject IRAN_ALIAS, IRAN_STORE_PASSWORD and IRAN_KEY_PASSWORD securely on the signing machine. Never commit signing keys or passwords. Windows uses a per-user installer or portable ZIP. Choose one macOS DMG for your CPU. An ad hoc signature is not Apple notarization. Desktop crash recovery, device handoff and leak testing remain open. No stable distribution is authorized by this build.
+
+OpenVPN plugin source and licensing: https://pub.dev/packages/openvpn_flutter/versions/2.0.2 and https://github.com/nizwar/openvpn_library/tree/b556517829

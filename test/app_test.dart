@@ -104,7 +104,7 @@ void main() {
       'one',
     );
   });
-  for (final width in [360.0, 1150.0]) {
+  for (final width in [320.0, 360.0, 800.0, 1150.0]) {
     testWidgets('RTL and English navigation $width', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 740);
@@ -114,6 +114,14 @@ void main() {
       await tester.pumpWidget(App(vault, s));
       await tester.pumpAndSettle();
       expect(find.text('IranProxy'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.add_circle_outline));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ساخت سرور'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('سرور جدید'), findsOneWidget);
+      await tester.tap(find.text('لغو'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('سرورها').first);
       await tester.pumpAndSettle();
       expect(find.text('Test'), findsOneWidget);

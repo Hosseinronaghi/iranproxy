@@ -53,6 +53,11 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$tools" verify --print-certs IranProxy-arm64.apk
           unzip -lv IranProxy-arm64.apk | sort -nr | head -16 || true
+          mv android/app/src/main/jniLibs/arm64-v8a/libxray.so build/tool/optional-xray.so
+          flutter build apk --release --target-platform android-arm64 --split-debug-info=build/symbols-lite --dart-define=IRAN_LITE=true
+          cp build/app/outputs/flutter-apk/app-release.apk IranProxy-Lite-arm64.apk
+          "$tools" verify --print-certs IranProxy-Lite-arm64.apk
+          python tool/audit.py android --lite
       - if: matrix.target == 'windows'
         run: |
           flutter build windows --release
@@ -76,9 +81,45 @@ jobs:
       - name: Measure internal packages
         shell: bash
         run: python -c "from pathlib import Path;print([(p.name,p.stat().st_size) for p in Path().glob('IranProxy-*')])"
-      - uses: actions/upload-artifact@v4
+      - if: matrix.target == 'android'
+        uses: actions/upload-artifact@v4
         with:
-          name: IranProxy-${{ matrix.target }}-internal
-          path: IranProxy-*
+          name: IranProxy-Android
+          path: IranProxy-arm64.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
+      - if: matrix.target == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Android-Lite
+          path: IranProxy-Lite-arm64.apk
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Windows-Setup
+          path: IranProxy-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Windows-Portable
+          path: IranProxy-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-macOS-Apple-Silicon
+          path: IranProxy-macOS-arm64.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-macOS-Intel
+          path: IranProxy-macOS-x86_64.dmg
+          if-no-files-found: error
+          retention-days: 14

@@ -42,7 +42,7 @@ J link(String s){
  var auth=u.userInfo;
  if(type=='shadowsocks'&&!auth.contains(':'))auth=decode64(Uri.decodeComponent(auth));
  final parts=auth.split(':'), user=Uri.decodeComponent(parts.first),pass=Uri.decodeComponent(parts.skip(1).join(':'));
- final tls=['trojan','tuic','hysteria2','anytls','https'].contains(u.scheme)||['tls','reality'].contains(q['security']);
+ final tls=['trojan','tuic','hysteria2','hy2','anytls','https'].contains(u.scheme)||['tls','reality'].contains(q['security']);
  if(q['security']!=null&&!['none','tls','reality'].contains(q['security']))bad();
  final net=q['type']??'tcp';
  if(!['tcp','ws','grpc','http','httpupgrade'].contains(net))bad();

@@ -75,4 +75,62 @@ class Engine {
 Future<bool> listening(int port)async{
  try{(await Socket.connect('127.0.0.1',port,timeout:const Duration(milliseconds:200))).destroy();return true;}catch(_){return false;}
 }
-J xconfig(J out,int port,String? password)=>throw UnsupportedError('Xray');
+
+J xconfig(J out,int port,String? password){
+ final type=out['type'],tls=out['tls'],tr=out['transport'],reality=tls?['reality'];
+ if(!['vmess','vless','trojan','shadowsocks','http','socks'].contains(type)|| ![null,'ws','grpc'].contains(tr?['type']))bad();
+ final server={'address':out['server'],'port':out['server_port']};
+ final uuid=type=='vmess'||type=='vless';
+ return {
+ 'log':{'loglevel':'warning'},
+ 'inbounds':[{'listen':'127.0.0.1','port':port,'protocol':'socks','settings':{'udp':true,'auth':password==null?'noauth':'password',if(password!=null)'accounts':[{'user':'iran','pass':password}]}}],
+ 'outbounds':[{'protocol':type,'settings':{
+ ...server,
+ if(uuid)...{'id':out['uuid'],if(type=='vless')'encryption':'none' else 'security':out['security']??'auto',if(out['flow']!=null)'flow':out['flow']}
+ else if(out['username']!=null)...{'user':out['username'],'pass':out['password']??''}
+ else if(out['password']!=null)'password':out['password'],if(type=='shadowsocks')'method':out['method']},
+ 'streamSettings':{'network':tr?['type']??'tcp',
+ if(tr?['type']=='ws')'wsSettings':{'path':tr['path'],'headers':tr['headers']??{}},
+ if(tr?['type']=='grpc')'grpcSettings':{'serviceName':tr['service_name']},
+ if(tls?['enabled']==true)...{'security':reality==null?'tls':'reality',
+ (reality==null?'tlsSettings':'realitySettings'):{'serverName':tls['server_name'],'fingerprint':tls['utls']?['fingerprint']??'chrome',
+ if(reality!=null)...{'publicKey':reality['public_key'],'shortId':reality['short_id']}}}
+ }}]};
+}
+
+Future<int> ping(J p) async{
+ final s=Stopwatch()..start();
+ try{
+ final out=p['out'];
+ final sock=await Socket.connect(out['server'],out['server_port'],timeout:const Duration(seconds:4));
+ sock.destroy();return max(1,s.elapsedMilliseconds);
+ }catch(_){return -1;}
+}
+Future<void> probe(List profiles)async{
+ final queue=profiles.iterator;
+ Future<void> worker()async{
+ while(queue.moveNext()){
+ final p=queue.current;
+ p['ms']=await ping(p);
+ }}
+ await Future.wait(List.generate(8,(_)=>worker()));
+}
+extension Metrics on Engine {
+ Future<(int,int)?> traffic()async{
+ if(Platform.isAndroid){
+ final vals=await Engine.channel.invokeListMethod<int>('stats');
+ if(vals==null)return null;
+ return (vals[1],vals[3]);
+ }
+ if(secret==null||process==null)return null;
+ final client=HttpClient()..findProxy=(_)=>'DIRECT';
+ try{
+ final req=await client.getUrl(Uri.parse('http://127.0.0.1:2091/connections'));
+ req.headers.set('Authorization','Bearer $secret');
+ final res=await req.close();
+ if(res.statusCode!=200)return null;
+ final val=jsonDecode(await utf8.decoder.bind(res).join());
+ return (val['uploadTotal'] as int,val['downloadTotal'] as int);
+ }finally{client.close(force:true);}
+ }
+}

@@ -42,3 +42,14 @@ def prepare(root):
     assert target in source
     runner.write_text(source.replace('#include "flutter_window.h"', '#include "flutter_window.h"\n#include "tray.inc"').replace(target, insert+target))
     (folder/'tray.inc').write_bytes(Path('native/tray.inc').read_bytes())
+    # The plugin selects C++20, but also forces MSVC's obsolete TS implementation.
+    cmake = Path(root)/'CMakeLists.txt'
+    with cmake.open('a') as f:
+        f.write("""
+if(TARGET local_auth_windows_plugin)
+  get_target_property(iran_auth_options local_auth_windows_plugin COMPILE_OPTIONS)
+  list(REMOVE_ITEM iran_auth_options "/await")
+  set_property(TARGET local_auth_windows_plugin PROPERTY COMPILE_OPTIONS "${iran_auth_options}")
+  target_compile_features(local_auth_windows_plugin PRIVATE cxx_std_20)
+endif()
+""")

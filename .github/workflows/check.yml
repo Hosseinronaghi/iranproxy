@@ -61,6 +61,7 @@ jobs:
       - if: matrix.target == 'windows'
         run: |
           flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item build/tool/*.exe build/windows/x64/runner/Release/
           Compress-Archive build/windows/x64/runner/Release/* IranProxy-windows-x64.zip -CompressionLevel Optimal
           $version = ((Select-String -Path pubspec.yaml -Pattern '^version: ').Line -split ' ')[1].Split('+')[0]

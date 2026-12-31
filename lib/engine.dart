@@ -9,13 +9,37 @@ String token() => List.generate(
   24,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
+List<String> directDomains(String input) {
+  final domains = input
+      .split(',')
+      .map((d) => d.trim().toLowerCase())
+      .where((d) => d.isNotEmpty)
+      .toSet()
+      .toList();
+  for (final name in domains) {
+    if (name.length > 253 ||
+        !name.contains('.') ||
+        name
+            .split('.')
+            .any(
+              (label) => !RegExp(
+                r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+              ).hasMatch(label),
+            ))
+      bad();
+  }
+  return domains;
+}
+
 J config(
   J out, {
+  List<J> pool = const [],
   String mode = 'local',
   int port = 2080,
   String? password,
   bool lan = false,
   bool iran = false,
+  List<String> domains = const [],
   String? api,
   bool doh = false,
 }) {
@@ -46,8 +70,24 @@ J config(
           'stack': 'mixed',
         },
     ],
+    if (pool.isEmpty && out['type'] == 'wireguard')
+      'endpoints': [
+        {...out, 'tag': 'proxy'},
+      ],
     'outbounds': [
-      {...out, 'tag': 'proxy'},
+      if (pool.isEmpty && out['type'] != 'wireguard')
+        {...out, 'tag': 'proxy'}
+      else if (pool.isNotEmpty) ...[
+        {
+          'type': 'urltest',
+          'tag': 'proxy',
+          'outbounds': [for (int i = 0; i < pool.length; i++) 'node-$i'],
+          'url': 'https://www.gstatic.com/generate_204',
+          'interval': '3m',
+          'tolerance': 50,
+        },
+        for (int i = 0; i < pool.length; i++) {...pool[i], 'tag': 'node-$i'},
+      ],
       {'type': 'direct', 'tag': 'direct'},
     ],
     'dns': {
@@ -69,8 +109,10 @@ J config(
       'final': 'proxy',
       'auto_detect_interface': tun,
       'rules': [
-        if (doh || iran) {'action': 'sniff'},
+        if (doh || iran || domains.isNotEmpty) {'action': 'sniff'},
         if (doh) {'port': 53, 'action': 'hijack-dns'},
+        if (domains.isNotEmpty)
+          {'domain_suffix': domains, 'outbound': 'direct'},
         if (iran)
           {
             'domain_suffix': ['.ir'],
@@ -101,17 +143,27 @@ class Engine {
     final mode = android ? 'local' : state['mode'] as String;
     final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
     secret = x ? null : token();
+    final pool = <J>[
+      if (state['pool'] == true)
+        for (final profile in state['profiles'])
+          if (profile['star']) profile['out'] as J,
+    ];
+    if (state['pool'] == true && (x || pool.length < 2 || pool.length > 20))
+      bad();
+    if (pool.any((p) => p['type'] == 'wireguard')) bad();
     final json = jsonEncode(
       x
           ? xconfig(p['out'], port, password)
           : config(
               p['out'],
+              pool: pool,
               mode: mode,
               port: port,
               password: password,
               api: secret,
               lan: state['lan'] == true,
               iran: state['iran'] == true,
+              domains: directDomains(state['domains'] ?? ''),
               doh: state['doh'] == true,
             ),
     );
@@ -209,7 +261,7 @@ J xconfig(J out, int port, String? password) {
         'http',
         'socks',
       ].contains(type) ||
-      ![null, 'ws', 'grpc'].contains(tr?['type']))
+      ![null, 'ws', 'grpc', 'xhttp'].contains(tr?['type']))
     bad();
   final server = {'address': out['server'], 'port': out['server_port']};
   final uuid = type == 'vmess' || type == 'vless';
@@ -251,6 +303,12 @@ J xconfig(J out, int port, String? password) {
         },
         'streamSettings': {
           'network': tr?['type'] ?? 'tcp',
+          if (tr?['type'] == 'xhttp')
+            'xhttpSettings': {
+              'host': tr['host'],
+              'path': tr['path'],
+              'mode': tr['mode'],
+            },
           if (tr?['type'] == 'ws')
             'wsSettings': {'path': tr['path'], 'headers': tr['headers'] ?? {}},
           if (tr?['type'] == 'grpc')

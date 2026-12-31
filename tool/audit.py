@@ -1,0 +1,39 @@
+"""Reject incomplete internal CI bundles before upload."""
+import hashlib
+import sys
+import zipfile
+from pathlib import Path
+
+target=sys.argv[1]
+path=next(Path('.').glob('IranProxy-*'))
+with zipfile.ZipFile(path) as archive:
+    corrupt=archive.testzip()
+    if corrupt:
+        raise ValueError(f'Corrupt entry {corrupt}')
+    files={f.filename.lower():f for f in archive.infolist()}
+    required={
+        'android':['AndroidManifest.xml','classes.dex','lib/arm64-v8a/libsingbox.so',
+                   'lib/arm64-v8a/libxray.so','lib/arm64-v8a/libhev-socks5-tunnel.so',
+                   'lib/arm64-v8a/libflutter.so'],
+        'windows':['iranproxy.exe','sing-box.exe','xray.exe','flutter_windows.dll','sqlite3.dll'],
+        'macos':['iranproxy.app/Contents/MacOS/iranproxy','iranproxy.app/Contents/MacOS/sing-box',
+                 'iranproxy.app/Contents/MacOS/xray','iranproxy.app/Contents/Info.plist']
+    }
+    for name in required[target]:
+        entry=files.get(name.lower())
+        if entry is None or entry.file_size==0:
+            raise ValueError(f'Empty or missing {name}')
+        with archive.open(entry) as f:
+            header=f.read(4)
+        if name.endswith('.so') and header!=b'\x7fELF':
+            raise ValueError(f'Expected ELF {name}')
+        if name.endswith(('.dll','.exe')) and header[:2]!=b'MZ':
+            raise ValueError(f'Expected PE {name}')
+        if '/MacOS/' in name and not (entry.external_attr>>16)&0o111:
+            raise ValueError(f'Executable bit missing {name}')
+    if not any(name.endswith('assets/vazirmatn.ttf') for name in files):
+        raise ValueError('Vazirmatn is missing')
+    if any(name.endswith(('.jks','.keystore','.p12','.env','.sqlite')) for name in files):
+        raise ValueError('Unexpected private data in output')
+with path.open('rb') as f:
+    print(hashlib.file_digest(f,'sha256').hexdigest(),path)

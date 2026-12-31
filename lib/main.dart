@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart'
+    show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'dart:async';
+import 'dart:isolate';
+import 'transfer.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
@@ -9,11 +13,26 @@ import 'package:image/image.dart' as img;
 import 'package:zxing2/qrcode.dart' as zx;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'vault.dart';
+import 'usage.dart';
 import 'profiles.dart';
 import 'engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    for (final dep in [
+      'Vazirmatn',
+      'Xray',
+      'hev-socks5-tunnel',
+      'hev-dependencies',
+      'sing-box',
+      'GPL-3',
+    ]) {
+      yield LicenseEntryWithLineBreaks([
+        dep,
+      ], await rootBundle.loadString('notices/$dep.txt'));
+    }
+  });
   try {
     final vault = await Vault.open();
     runApp(App(vault, await vault.load()));
@@ -40,6 +59,7 @@ class _AppState extends State<App> {
   final nav = GlobalKey<NavigatorState>();
   final notices = GlobalKey<ScaffoldMessengerState>();
   final engine = Engine();
+  final usage = Usage();
   J get s => widget.state;
   List get list => s['profiles'];
   J? get selected => list.where((p) => p['id'] == s['selected']).firstOrNull;
@@ -146,16 +166,15 @@ class _AppState extends State<App> {
       if (data != null) {
         engine.active ??= s['selected'] ?? 'vpn';
         engine.since ??= DateTime.now();
-        final delta = data.$1 + data.$2 - up - down;
-        rate = delta < 0 ? 0 : delta;
         up = data.$1;
         down = data.$2;
-        final day = DateTime.now().toIso8601String().substring(0, 10);
-        if (rate > 0) {
-          final h = s['history'];
-          h[day] = (h[day] ?? 0) + rate;
-          if (ticks % 15 == 0) await widget.vault.save(s);
-        }
+        rate = usage.track(
+          s,
+          s['pool'] == true ? 'pool' : engine.active!,
+          DateTime.now(),
+          up + down,
+        );
+        if (ticks % 15 == 0) await widget.vault.save(s);
       }
       if (mounted) setState(() {});
     } catch (_) {
@@ -261,7 +280,8 @@ class _AppState extends State<App> {
       );
     }
     if (value == null) return;
-    final (items, skipped) = parse(value);
+    final raw = value;
+    final (items, skipped) = await Isolate.run(() => parse(raw));
     final count = list.length;
     merge(s, items);
     page = 1;
@@ -333,6 +353,39 @@ class _AppState extends State<App> {
     }
   }
 
+  Future<void> transfer(bool restore) async {
+    final input = restore
+        ? (await Clipboard.getData('text/plain'))?.text?.trim()
+        : null;
+    if (restore && input == null) bad();
+    final password = await prompt(
+      t('رمز پشتیبان، حداقل ۱۲ نویسه', 'Backup password, 12+ characters'),
+      secret: true,
+    );
+    if (password == null) return;
+    if (password.length < 12) bad();
+    if (restore) {
+      final records = await Isolate.run(() => importProfiles(input!, password));
+      merge(s, records);
+      notice(t('سرورها ادغام شدند', 'Profiles merged'));
+    } else {
+      final confirmation = await prompt(
+        t('تکرار رمز', 'Repeat password'),
+        secret: true,
+      );
+      if (confirmation != password) bad();
+      final records = list;
+      final data = await Isolate.run(() => exportProfiles(records, password));
+      await Clipboard.setData(ClipboardData(text: data));
+      notice(
+        t(
+          'نسخهٔ رمزگذاری‌شده کپی شد. آن را در فایل ذخیره کنید.',
+          'Encrypted backup copied. Save it to a file.',
+        ),
+      );
+    }
+  }
+
   Future<void> connect() async {
     if (online) {
       await engine.stop();
@@ -344,7 +397,9 @@ class _AppState extends State<App> {
       return;
     }
     up = down = rate = 0;
+    usage.reset();
     await engine.start(selected!, s);
+    usage.track(s, engine.active!, DateTime.now(), 0);
   }
 
   @override
@@ -584,12 +639,16 @@ class _AppState extends State<App> {
           child: ListTile(
             leading: Icon(Icons.dns_outlined, color: colors.primary),
             title: Text(
-              selected?['name'] ?? t('انتخاب سرور', 'Select a server'),
+              s['pool'] == true
+                  ? t('انتخاب خودکار از ستاره‌دارها', 'Automatic · favorites')
+                  : selected?['name'] ?? t('انتخاب سرور', 'Select a server'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              selected?['out']['type'] ?? t('بدون کانفیگ', 'No profiles'),
+              s['pool'] == true
+                  ? 'URL Test'
+                  : selected?['out']['type'] ?? t('بدون کانفیگ', 'No profiles'),
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => setState(() => page = 1),
@@ -597,6 +656,41 @@ class _AppState extends State<App> {
         ),
         if (!x || Platform.isAndroid) ...[
           section(t('ترافیک تونل', 'Tunnel traffic')),
+          if (online)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: SizedBox(
+                height: 62,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final value in usage.samples)
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 1),
+                            height:
+                                3 +
+                                58 *
+                                    value /
+                                    usage.samples.fold(
+                                      1,
+                                      (a, b) => a > b ? a : b,
+                                    ),
+                            decoration: BoxDecoration(
+                              color: value > 0
+                                  ? colors.primary
+                                  : colors.outlineVariant,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -606,6 +700,14 @@ class _AppState extends State<App> {
                 (t('ارسال', 'Sent'), bytes(up)),
                 (t('سرعت', 'Speed'), '${bytes(rate)}/s'),
                 (t('امروز', 'Today'), bytes(s['history'][today] ?? 0)),
+                (
+                  t('۷ روز', '7 days'),
+                  bytes(totalFor(s['history'], DateTime.now(), 7)),
+                ),
+                (
+                  t('۳۰ روز', '30 days'),
+                  bytes(totalFor(s['history'], DateTime.now(), 30)),
+                ),
               ])
                 Container(
                   width: 145,
@@ -676,6 +778,43 @@ class _AppState extends State<App> {
         Wrap(
           spacing: 12,
           children: [
+            if (!online && filtered.isNotEmpty)
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.playlist_add_check),
+                tooltip: t('ویرایش گروهی نتایج', 'Edit filtered profiles'),
+                onSelected: (op) => act(() async {
+                  final count = number(filtered.length);
+                  final folder = op == 'folder'
+                      ? await prompt(t('نام پوشه', 'Folder'))
+                      : null;
+                  if (op == 'folder' && folder == null) return;
+                  if (await confirm(
+                    op == 'remove'
+                        ? t(
+                            'هر $count سرور نمایش‌داده‌شده حذف شوند؟',
+                            'Remove all $count matching profiles?',
+                          )
+                        : t(
+                            'روی $count سرور اعمال شود؟',
+                            'Apply to $count matching profiles?',
+                          ),
+                  )) {
+                    bulk(s, filtered, op, folder: folder);
+                  }
+                }),
+                itemBuilder: (_) =>
+                    {
+                          'star': t('ستاره‌دار کردن همه', 'Star all'),
+                          'unstar': t('برداشتن ستاره‌ها', 'Unstar all'),
+                          'folder': t('انتقال به پوشه', 'Move to folder'),
+                          'remove': t('حذف نتایج', 'Remove matches'),
+                        }.entries
+                        .map(
+                          (e) =>
+                              PopupMenuItem(value: e.key, child: Text(e.value)),
+                        )
+                        .toList(),
+              ),
             TextButton.icon(
               onPressed: filtered.isEmpty
                   ? null
@@ -691,6 +830,7 @@ class _AppState extends State<App> {
                       final ok = filtered.where((p) => p['ms'] > 0).toList()
                         ..sort((a, b) => a['ms'].compareTo(b['ms']));
                       if (ok.isEmpty) bad();
+                      s['pool'] = false;
                       s['selected'] = ok.first['id'];
                       page = 0;
                     }),
@@ -714,10 +854,11 @@ class _AppState extends State<App> {
                     final p = filtered[i];
                     return Card(
                       child: ListTile(
-                        selected: p == selected,
+                        selected: p['id'] == s['selected'],
                         onTap: online
                             ? null
                             : () => act(() {
+                                s['pool'] = false;
                                 s['selected'] = p['id'];
                                 page = 0;
                               }),
@@ -888,7 +1029,8 @@ class _AppState extends State<App> {
                   s['xray'] = v;
                   if (v) {
                     s['mode'] = 'local';
-                    for (final k in ['iran', 'lan', 'doh']) {
+                    s.remove('domains');
+                    for (final k in ['iran', 'lan', 'doh', 'pool']) {
                       s[k] = false;
                     }
                   }
@@ -922,10 +1064,32 @@ class _AppState extends State<App> {
                   }),
           ),
         toggle(
+          'pool',
+          'انتخاب خودکار از ۲ تا ۲۰ سرور ستاره‌دار با تست gstatic.com هر ۳ دقیقه',
+          'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
+          disable: x,
+        ),
+        toggle(
           'iran',
           'ارسال مستقیم دامنه‌های .ir',
           'Send .ir domains directly',
           disable: x,
+        ),
+        ListTile(
+          title: Text(t('دامنه‌های مستقیم', 'Direct domains')),
+          subtitle: Text(s['domains'] ?? 'example.org, example.net'),
+          onTap: online || x
+              ? null
+              : () => act(() async {
+                  final result = await prompt(
+                    t('فهرست با ویرگول انگلیسی', 'Comma-separated domains'),
+                    initial: s['domains'] ?? '',
+                  );
+                  if (result != null) {
+                    directDomains(result);
+                    s['domains'] = result;
+                  }
+                }),
         ),
         toggle(
           'lan',
@@ -957,6 +1121,33 @@ class _AppState extends State<App> {
                         s['exclude'];
                   }),
           ),
+        section(t('پشتیبان رمزگذاری‌شدهٔ سرورها', 'Encrypted profile backup')),
+        ListTile(
+          leading: const Icon(Icons.copy),
+          title: Text(
+            t('کپی پشتیبان در کلیپ‌بورد', 'Copy backup to clipboard'),
+          ),
+          onTap: list.isEmpty ? null : () => act(() => transfer(false)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.restore),
+          title: Text(t('ادغام از کلیپ‌بورد', 'Merge from clipboard')),
+          onTap: online ? null : () => act(() => transfer(true)),
+        ),
+        if (s['totals'] != null) ...[
+          section(t('مصرف ثبت‌شدهٔ سرورها', 'Recorded server usage')),
+          if (s['totals']['pool'] != null)
+            ListTile(
+              title: Text(t('گروه خودکار', 'Automatic group')),
+              trailing: Text(bytes(s['totals']['pool'])),
+            ),
+          for (final p
+              in list.where((p) => s['totals'][p['id']] != null).take(30))
+            ListTile(
+              title: Text(p['name']),
+              trailing: Text(bytes(s['totals'][p['id']])),
+            ),
+        ],
         section(t('مصرف روزانهٔ ثبت‌شده', 'Recorded daily usage')),
         for (final d in (s['history'] as Map).keys.toList().reversed.take(30))
           ListTile(
@@ -964,6 +1155,14 @@ class _AppState extends State<App> {
             trailing: Text(bytes(s['history'][d])),
           ),
         const Divider(),
+        TextButton(
+          onPressed: () => showLicensePage(
+            context: ui,
+            applicationName: 'IranProxy',
+            applicationVersion: '0.1.0',
+          ),
+          child: Text(t('مجوزها', 'Licenses')),
+        ),
         const Center(child: Text('IranProxy  ·  0.1.0')),
       ],
     );

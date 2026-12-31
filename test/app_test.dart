@@ -1,3 +1,5 @@
+import 'package:iranproxy/transfer.dart';
+import 'package:iranproxy/engine.dart';
 import 'dart:ffi' show DynamicLibrary;
 import 'package:sqlite3/open.dart';
 import 'dart:convert';
@@ -25,6 +27,33 @@ void main() {
     vault.db.dispose();
   });
   const link1 = 'socks5://user:secret@example.test:8888#Test';
+  test('password protected export and recovery', () async {
+    const key = 'private-passphrase';
+    final data = await exportProfiles(parse(link1).$1, key);
+    expect(data, isNot(contains('secret')));
+    expect((await importProfiles(data, key)).single['source'], link1);
+    await expectLater(
+      importProfiles(data, 'wrong-passphrase'),
+      throwsA(isA<SecretBoxAuthenticationError>()),
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
+  test(
+    'batch operations preserve unmatched profiles and repair selection',
+    () async {
+      final s = await vault.load();
+      merge(s, parse('$link1\nhttp://test.invalid:8080').$1);
+      final one = s['profiles'].take(1).toList();
+      bulk(s, one, 'folder', folder: 'A');
+      expect(s['profiles'].first['group'], 'A');
+      bulk(s, one, 'remove');
+      expect(s['selected'], s['profiles'].single['id']);
+    },
+  );
+  test('direct domains normalized and validated', () {
+    expect(directDomains('Example.org, example.org'), ['example.org']);
+    expect(() => directDomains('*.org'), throwsFormatException);
+    expect(() => directDomains('https://example.org'), throwsFormatException);
+  });
   test('encrypted persistence and tamper detection', () async {
     final s = await vault.load();
     merge(s, parse(link1).$1);

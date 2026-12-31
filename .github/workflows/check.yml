@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: iranproxy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -62,6 +62,7 @@ jobs:
           cp build/tool/{xray,sing-box} "$app/Contents/MacOS/"
           codesign --force --deep --sign - "$app"
           ditto -c -k --keepParent "$app" IranProxy-macos.zip
+      - run: python tool/audit.py ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: IranProxy-${{ matrix.target }}-internal

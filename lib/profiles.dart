@@ -26,7 +26,21 @@ const supported = {
 };
 J profile(J out, String name, String source) {
   final type = out['type'];
-  if (!supported.contains(type) ||
+  if (type == 'wireguard') {
+    if (out['system'] == true ||
+        out['listen_port'] != null ||
+        out['peers'] is! List ||
+        out['peers'].isEmpty ||
+        out['private_key'] is! String)
+      bad();
+    for (final peer in out['peers']) {
+      if (peer['address'] is! String ||
+          peer['port'] is! int ||
+          peer['public_key'] is! String)
+        bad();
+    }
+  } else if (!supported.contains(type) ||
+      out['server'] is! String ||
       text(out['server']).trim().isEmpty ||
       out['server_port'] is! int ||
       out['server_port'] < 1 ||
@@ -58,7 +72,7 @@ J profile(J out, String name, String source) {
   final id = hash(jsonEncode(out));
   return {
     'id': id,
-    'name': name.trim().isEmpty ? out['server'] : name,
+    'name': name.trim().isEmpty ? (out['server'] ?? 'WireGuard') : name,
     'out': out,
     'source': source,
     'star': false,
@@ -134,7 +148,8 @@ J link(String s) {
       !['none', 'tls', 'reality'].contains(q['security']))
     bad();
   final net = q['type'] ?? 'tcp';
-  if (!['tcp', 'ws', 'grpc', 'http', 'httpupgrade'].contains(net)) bad();
+  if (!['tcp', 'ws', 'grpc', 'http', 'httpupgrade', 'xhttp'].contains(net))
+    bad();
   final out = <String, dynamic>{
     'type': type,
     'server': u.host,
@@ -166,6 +181,10 @@ J link(String s) {
     if (net != 'tcp')
       'transport': {
         'type': net,
+        if (net == 'xhttp') ...{
+          'mode': q['mode'] ?? 'auto',
+          'host': q['host'] ?? u.host,
+        },
         if (net == 'grpc')
           'service_name': q['serviceName'] ?? ''
         else
@@ -241,13 +260,67 @@ J clash(Map m) {
     }
   }
 
+  if (s.startsWith('[Interface]')) {
+    final fields = <String, String>{};
+    for (final line in const LineSplitter().convert(s)) {
+      final cleaned = line.split('#').first.trim();
+      if (cleaned.isEmpty || cleaned.startsWith('[')) continue;
+      final i = cleaned.indexOf('=');
+      if (i < 1) bad();
+      final key = cleaned.substring(0, i).trim().toLowerCase();
+      if (fields.containsKey(key) ||
+          ![
+            'privatekey',
+            'publickey',
+            'address',
+            'endpoint',
+            'presharedkey',
+            'persistentkeepalive',
+            'allowedips',
+            'mtu',
+          ].contains(key))
+        bad();
+      fields[key] = cleaned.substring(i + 1).trim();
+    }
+    final peer = Uri.parse('udp://${fields['endpoint'] ?? bad()}');
+    if (!peer.hasPort || peer.host.isEmpty) bad();
+    final out = <String, dynamic>{
+      'type': 'wireguard',
+      'private_key': fields['privatekey'] ?? bad(),
+      'address': (fields['address'] ?? bad())
+          .split(',')
+          .map((k) => k.trim())
+          .toList(),
+      if (fields['mtu'] != null) 'mtu': int.parse(fields['mtu']!),
+      'peers': [
+        {
+          'address': peer.host,
+          'port': peer.port,
+          'public_key': fields['publickey'] ?? bad(),
+          'allowed_ips': (fields['allowedips'] ?? bad())
+              .split(',')
+              .map((k) => k.trim())
+              .toList(),
+          if (fields['presharedkey'] != null)
+            'pre_shared_key': fields['presharedkey'],
+          if (fields['persistentkeepalive'] != null)
+            'persistent_keepalive_interval': int.parse(
+              fields['persistentkeepalive']!,
+            ),
+        },
+      ],
+    };
+    return ([profile(out, peer.host, s)], 0);
+  }
   if (s.startsWith('{') ||
       s.startsWith('[') ||
       s.contains(RegExp(r'^proxies:', multiLine: true))) {
     final obj = jsonDecode(jsonEncode(loadYaml(s)));
     final isClash = obj is Map && obj['proxies'] != null;
     for (final m
-        in obj is List ? obj : obj['outbounds'] ?? obj['proxies'] ?? [obj]) {
+        in obj is List
+            ? obj
+            : obj['outbounds'] ?? obj['endpoints'] ?? obj['proxies'] ?? [obj]) {
       add(
         () => isClash
             ? clash(m)
@@ -336,5 +409,27 @@ Future<void> refresh(J state, String url) async {
     })().timeout(const Duration(seconds: 24));
   } finally {
     client.close(force: true);
+  }
+}
+
+void bulk(J s, List rows, String op, {String? folder}) {
+  final ids = rows.map((p) => p['id']).toSet();
+  final profiles = s['profiles'] as List;
+  if (op == 'remove') {
+    profiles.removeWhere((p) => ids.contains(p['id']));
+    merge(s, []);
+    return;
+  }
+  for (final p in profiles.where((p) => ids.contains(p['id']))) {
+    switch (op) {
+      case 'folder':
+        p['group'] = folder;
+      case 'star':
+        p['star'] = true;
+      case 'unstar':
+        p['star'] = false;
+      default:
+        bad();
+    }
   }
 }

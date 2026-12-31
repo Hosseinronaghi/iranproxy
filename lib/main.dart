@@ -139,13 +139,9 @@ class _AppState extends State<App> {
     if (busy || polling || !mounted) return;
     ticks++;
     if (ticks % 60 == 1 && s['auto'] == true) {
-      final due = (s['feeds'] as List)
-          .where(
-            (f) => DateTime.now().millisecondsSinceEpoch - f['last'] > 21600000,
-          )
-          .firstOrNull;
+      final due = nextFeed(s['feeds'], DateTime.now().millisecondsSinceEpoch);
       if (due != null && !online) {
-        await act(() => refresh(s, due['url']));
+        await act(() => scheduled(s, due));
         return;
       }
     }
@@ -932,14 +928,38 @@ class _AppState extends State<App> {
       ),
       toggle(
         'auto',
-        'به‌روزرسانی هر ۶ ساعت هنگام باز بودن برنامه و قطع تونل',
-        'Refresh every 6 hours while open and disconnected',
+        'به‌روزرسانی طبق زمان‌بندی هنگام باز بودن برنامه و قطع تونل',
+        'Refresh on schedule while open and disconnected',
       ),
       for (final f in s['feeds'])
         Card(
           child: ListTile(
             title: Text(Uri.parse(f['url']).host),
             subtitle: Text(feedInfo(f)),
+            onTap: online
+                ? null
+                : () => act(() async {
+                    final v = await showDialog<int>(
+                      context: ui,
+                      builder: (c) => SimpleDialog(
+                        title: Text(
+                          t('فاصلهٔ به‌روزرسانی', 'Refresh interval'),
+                        ),
+                        children: [
+                          for (final n in [0, 1, 3, 6, 12, 24, 48, 168])
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(c, n),
+                              child: Text(
+                                n == 0
+                                    ? t('دستی', 'Manual')
+                                    : t('${number(n)} ساعت', '$n hours'),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (v != null) f['hours'] = v;
+                  }),
             trailing: Wrap(
               children: [
                 IconButton(
@@ -973,6 +993,17 @@ class _AppState extends State<App> {
   String feedInfo(J f) {
     final u = f['usage'];
     return [
+      f['hours'] == 0
+          ? t('دستی', 'Manual')
+          : t(
+              'هر ${number(f['hours'] ?? 6)} ساعت',
+              'Every ${f['hours'] ?? 6} h',
+            ),
+      if (f['retry'] != null)
+        t(
+          'به‌روزرسانی ناموفق، تلاش مجدد خودکار',
+          'Refresh failed, retry scheduled',
+        ),
       number(
         DateTime.fromMillisecondsSinceEpoch(
           f['last'],
@@ -1167,11 +1198,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.2.0',
+            applicationVersion: '0.3.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.2.0')),
+        const Center(child: Text('IranProxy  ·  0.3.0')),
       ],
     );
   }

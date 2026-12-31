@@ -213,8 +213,10 @@ J clash(Map m) {
         'shadowsocks',
         'trojan',
         'hysteria2',
+        'tuic',
+        'anytls',
       ].contains(kind) ||
-      !['tcp', null, 'ws'].contains(m['network']))
+      !['tcp', null, 'ws', 'grpc', 'httpupgrade'].contains(m['network']))
     bad();
   return profile(
     {
@@ -225,15 +227,38 @@ J clash(Map m) {
         if (m.containsKey(k)) k: m[k],
       if (kind == 'shadowsocks') 'method': m['cipher'],
       if (kind == 'vmess') 'security': m['cipher'] ?? 'auto',
+      if (m['network'] == 'grpc')
+        'transport': {
+          'type': 'grpc',
+          'service_name': m['grpc-opts']?['grpc-service-name'] ?? '',
+        },
+      if (m['network'] == 'httpupgrade')
+        'transport': {
+          'type': 'httpupgrade',
+          'path': m['http-upgrade-opts']?['path'] ?? '/',
+        },
       if (m['network'] == 'ws')
         'transport': {
           'type': 'ws',
           'path': m['ws-opts']?['path'] ?? '/',
           'headers': m['ws-opts']?['headers'] ?? {},
         },
-      if (m['tls'] == true || ['hysteria2', 'trojan'].contains(kind))
+      if (m['tls'] == true ||
+          ['hysteria2', 'trojan', 'tuic', 'anytls'].contains(kind))
         'tls': {
           'enabled': true,
+          if (m['alpn'] is List) 'alpn': m['alpn'],
+          if (m['client-fingerprint'] != null || m['reality-opts'] != null)
+            'utls': {
+              'enabled': true,
+              'fingerprint': m['client-fingerprint'] ?? 'chrome',
+            },
+          if (m['reality-opts'] != null)
+            'reality': {
+              'enabled': true,
+              'public_key': m['reality-opts']['public-key'] ?? bad(),
+              'short_id': m['reality-opts']['short-id'] ?? '',
+            },
           'server_name': m['servername'] ?? m['sni'] ?? m['server'],
         },
     },
@@ -388,9 +413,9 @@ Future<void> refresh(J state, String url) async {
       final (items, skipped) = parse(utf8.decode(data));
       if (skipped != 0) bad();
       final id = hash(url);
-      merge(state, items, feed: id);
+
       final feeds = state['feeds'] as List;
-      feeds.removeWhere((f) => f['id'] == id);
+      final old = feeds.where((f) => f['id'] == id).firstOrNull;
       final usage = <String, int>{};
       for (final pair
           in (response.headers.value('subscription-userinfo') ?? '').split(
@@ -400,7 +425,10 @@ Future<void> refresh(J state, String url) async {
         if (kv.length == 2 && int.tryParse(kv.last) != null)
           usage[kv.first] = int.parse(kv.last);
       }
+      merge(state, items, feed: id);
+      if (old != null) feeds.remove(old);
       feeds.add({
+        'hours': old?['hours'] ?? 6,
         'url': url,
         'id': id,
         'usage': usage,
@@ -431,5 +459,30 @@ void bulk(J s, List rows, String op, {String? folder}) {
       default:
         bad();
     }
+  }
+}
+
+J? nextFeed(List feeds, int now) {
+  final due =
+      feeds
+          .cast<J>()
+          .where(
+            (f) =>
+                (f['hours'] ?? 6) > 0 &&
+                now >= (f['retry'] ?? 0) &&
+                now - f['last'] >= (f['hours'] ?? 6) * 3600000,
+          )
+          .toList()
+        ..sort((a, b) => a['last'].compareTo(b['last']));
+  return due.firstOrNull;
+}
+
+Future<void> scheduled(J state, J f) async {
+  try {
+    await refresh(state, f['url']);
+  } catch (_) {
+    final count = ((f['failures'] ?? 0) as int).clamp(0, 5);
+    f['failures'] = count + 1;
+    f['retry'] = DateTime.now().millisecondsSinceEpoch + 60000 * (1 << count);
   }
 }

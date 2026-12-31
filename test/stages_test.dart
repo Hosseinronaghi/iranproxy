@@ -3,6 +3,29 @@ import 'package:iranproxy/add.dart';
 import 'package:iranproxy/profiles.dart';
 
 void main() {
+  test('schedule skips disabled and deferred feeds', () {
+    final rows = <Map<String, dynamic>>[
+      {'hours': 0, 'last': 0},
+      {'hours': 1, 'last': 0, 'retry': 4000000},
+      {'hours': 1, 'last': 1},
+    ];
+    expect(nextFeed(rows, 3600001), same(rows.last));
+    expect(nextFeed(rows, 3500000), isNull);
+  });
+  test('Clash grpc service', () {
+    expect(
+      clash({
+        'name': 'x',
+        'type': 'vless',
+        'server': 'host',
+        'port': 443,
+        'network': 'grpc',
+        'grpc-opts': {'grpc-service-name': 'abc'},
+      })['out']['transport']['service_name'],
+      'abc',
+    );
+  });
+
   test('manual profiles round trip through importer', () {
     for (final type in [
       'socks',

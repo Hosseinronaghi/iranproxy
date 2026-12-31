@@ -43,6 +43,7 @@ J config(
   List<String> domains = const [],
   String? api,
   bool doh = false,
+  String resolver = 'https',
 }) {
   if (via != null &&
       (pool.isNotEmpty ||
@@ -50,6 +51,7 @@ J config(
           out['type'] == 'wireguard' ||
           jsonEncode(via) == jsonEncode(out)))
     bad();
+  if (!['https', 'tls', 'quic'].contains(resolver)) bad();
   final tun = mode == 'tun';
   return {
     'log': {'level': 'warn'},
@@ -103,10 +105,12 @@ J config(
         {'type': 'local', 'tag': 'bootstrap'},
         if (doh)
           {
-            'type': 'https',
+            'type': resolver,
             'tag': 'secure',
-            'server': '1.1.1.1',
-            'path': '/dns-query',
+            'server': resolver == 'quic' ? '94.140.14.14' : '1.1.1.1',
+            if (resolver == 'quic')
+              'tls': {'enabled': true, 'server_name': 'dns.adguard-dns.com'},
+            if (resolver == 'https') 'path': '/dns-query',
             'detour': 'proxy',
           },
       ],
@@ -185,6 +189,7 @@ class Engine {
               iran: state['iran'] == true,
               domains: directDomains(state['domains'] ?? ''),
               doh: state['doh'] == true,
+              resolver: state['resolver'] ?? 'https',
             ),
     );
     if (android) {

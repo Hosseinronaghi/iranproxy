@@ -1,3 +1,4 @@
+import 'package:local_auth/local_auth.dart';
 import 'package:flutter/foundation.dart'
     show LicenseRegistry, LicenseEntryWithLineBreaks;
 import 'dart:async';
@@ -61,6 +62,28 @@ class _AppState extends State<App> {
   final notices = GlobalKey<ScaffoldMessengerState>();
   final engine = Engine();
   final usage = Usage();
+  bool locked = false, checking = false;
+  Future<bool> identify() async {
+    if (checking) return false;
+    checking = true;
+    try {
+      return await LocalAuthentication().authenticate(
+        localizedReason: t('باز کردن ایران‌پروکسی', 'Unlock IranProxy'),
+        persistAcrossBackgrounding: true,
+      );
+    } catch (_) {
+      notice(t('تأیید هویت انجام نشد', 'Authentication unavailable'));
+      return false;
+    } finally {
+      checking = false;
+    }
+  }
+
+  void guard() {
+    if (mounted && s['lock'] == true && !checking && !locked)
+      setState(() => locked = true);
+  }
+
   J get s => widget.state;
   List get list => s['profiles'];
   J? get selected => list.where((p) => p['id'] == s['selected']).firstOrNull;
@@ -89,7 +112,10 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
+    locked = s['lock'] == true;
     listener = AppLifecycleListener(
+      onPause: guard,
+      onHide: guard,
       onExitRequested: () async {
         try {
           await engine.stop();
@@ -444,6 +470,32 @@ class _AppState extends State<App> {
       themeMode: ThemeMode.values[s['theme']],
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
+      builder: (context, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: locked,
+            child: ExcludeSemantics(
+              excluding: locked,
+              child: IgnorePointer(ignoring: locked, child: child!),
+            ),
+          ),
+          if (locked)
+            Material(
+              color: Theme.of(context).colorScheme.surface,
+              child: Center(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.lock_open),
+                  label: Text(t('باز کردن ایران‌پروکسی', 'Unlock IranProxy')),
+                  onPressed: () async {
+                    if (await identify() && mounted)
+                      setState(() => locked = false);
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
       home: LayoutBuilder(
         builder: (c, box) {
           final wide = box.maxWidth >= 800;
@@ -1052,6 +1104,35 @@ class _AppState extends State<App> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
+        section(t('حریم خصوصی', 'Privacy')),
+        SwitchListTile(
+          title: Text(
+            t('قفل با تأیید هویت دستگاه', 'Device authentication lock'),
+          ),
+          value: s['lock'] == true,
+          onChanged: (v) => act(() async {
+            if (await identify()) s['lock'] = v;
+          }),
+        ),
+        if (s['lock'] == true)
+          ListTile(
+            leading: const Icon(Icons.lock),
+            title: Text(t('قفل کردن', 'Lock now')),
+            onTap: guard,
+          ),
+        if (Platform.isAndroid)
+          ListTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: Text(t('تنظیمات VPN اندروید', 'Android VPN settings')),
+            subtitle: Text(
+              t(
+                'مسدود کردن اتصال بدون VPN در تنظیمات سیستم کنترل می‌شود.',
+                'Blocking connections without VPN is controlled by Android.',
+              ),
+            ),
+            onTap: () =>
+                act(() => Engine.channel.invokeMethod<void>('vpnSettings')),
+          ),
         section(t('ظاهر', 'Appearance')),
         SegmentedButton<int>(
           segments: [
@@ -1196,10 +1277,26 @@ class _AppState extends State<App> {
         ),
         toggle(
           'doh',
-          'ارسال DNS پورت ۵۳ از طریق HTTPS',
-          'Forward port 53 DNS over HTTPS',
+          'رمزگذاری درخواست‌های DNS پورت ۵۳',
+          'Encrypt port 53 DNS queries',
           disable: x,
         ),
+        if (!x && s['doh'] == true)
+          DropdownButtonFormField<String>(
+            initialValue: s['resolver'] ?? 'https',
+            items: [
+              for (final v in ['https', 'tls', 'quic'])
+                DropdownMenuItem(
+                  value: v,
+                  child: Text('DNS over ${v.toUpperCase()}'),
+                ),
+            ],
+            onChanged: online
+                ? null
+                : (v) => act(() {
+                    s['resolver'] = v;
+                  }),
+          ),
         if (Platform.isAndroid)
           toggle(
             'allow',
@@ -1266,11 +1363,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '0.8.0',
+            applicationVersion: '0.9.0',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  0.8.0')),
+        const Center(child: Text('IranProxy  ·  0.9.0')),
       ],
     );
   }

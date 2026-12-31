@@ -29,6 +29,21 @@ void main() {
       jsonEncode(config(a, via: b)),
     );
   }, skip: Platform.environment['SB'] == null);
+  for (final dns in ['tls', 'quic']) {
+    test('sing-box DNS $dns', () async {
+      await preflight(
+        Platform.environment['SB']!,
+        false,
+        jsonEncode(
+          config(
+            link('socks://test.example:1080')['out'],
+            doh: true,
+            resolver: dns,
+          ),
+        ),
+      );
+    }, skip: Platform.environment['SB'] == null);
+  }
   const uuid = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   for (final x in [true, false]) {
     for (final u in [

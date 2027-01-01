@@ -1,0 +1,73 @@
+name: Test Android VPN with a disposable SSH destination
+on:
+  push:
+    branches: [development/ssh-vpn-20]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Build a test-only Android x64 client with the same VPN service
+        run: |
+          set -eu
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+          python tool/prepare.py android
+          flutter pub get --enforce-lockfile
+          dart run tool/icons.dart android
+          mkdir -p android/app/src/main/jniLibs/x86_64
+          dest="$PWD/android/app/src/main/jniLibs/x86_64"
+          curl -fsSL --retry 3 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-android-amd64.tar.gz' -o sb.tar.gz
+          echo '45d1ecf8d74f17496012ff43c796474e0b4c78701cd202d8dcf8a533d6c61b97  sb.tar.gz' | sha256sum -c
+          tar -xOzf sb.tar.gz --wildcards '*/sing-box' > "$dest/libsingbox.so"
+          src=build/tool/hev-socks5-tunnel-2.21.0
+          "$ANDROID_HOME/ndk/28.2.13676358/ndk-build" -C "$src" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_ABI=x86_64 -j2
+          cp "$src/libs/x86_64/libhev-socks5-tunnel.so" "$dest/"
+          flutter build apk --debug --target-platform android-x64 -t lib/qa_mobile.dart
+          python -m pip install asyncssh==2.22.0
+      - name: Route a TCP stream through Android TUN and verify Android DNS
+        run: |
+          set -euo pipefail
+          sed '/^sdktools=/,$d' tool/android_upgrade.sh > boot.sh
+          source boot.sh
+          python -u tool/vpn_fixture.py &
+          fixture=$!
+          trap 'kill "$fixture" "$emu" || true' EXIT
+          device reverse tcp:31485 tcp:31485
+          device reverse tcp:31487 tcp:31487
+          device install build/app/outputs/flutter-apk/app-debug.apk
+          device shell input keyevent 82
+          device shell appops set "$pkg" ACTIVATE_VPN allow
+          device shell am start -n "$pkg/.MainActivity"
+          for i in {1..70}; do
+            device logcat -d -s flutter > mobile.log
+            if grep -q 'QA FAILURE' mobile.log; then cat mobile.log; exit 1; fi
+            if grep -q 'QA: VPN started' mobile.log; then break; fi
+            sleep 1
+          done
+          cat mobile.log
+          grep 'QA: VPN started' mobile.log
+          sleep 3
+          device shell dumpsys connectivity | grep -iE 'IranProxy|tun0' | head -10 || true
+          for i in {1..3}; do
+            host=iranproxy.test
+            if [ "$i" = 1 ]; then host=192.0.2.1; fi
+            device shell "(echo ping; sleep 2) | toybox nc -w 8 $host 31486" > result-$i || true
+            cat result-$i
+          done
+          device shell 'ping -c 1 -W 1 iranproxy.test' > dnscheck || true
+          cat dnscheck
+          device logcat -d -s flutter |tail -28
+          for i in {1..3}; do grep 'iranproxy-vpn-verified' result-$i; done
+          grep '198[.]19[.]' dnscheck

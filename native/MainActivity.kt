@@ -71,6 +71,7 @@ class MainActivity: FlutterFragmentActivity() {
                     intent.putExtra("kill",call.argument<Boolean>("kill")==true)
                     intent.putExtra("allow", call.argument<Boolean>("allow")==true)
                     intent.putExtra("xray",call.argument<Boolean>("xray")!!)
+                    intent.putExtra("mappedDns",call.argument<Boolean>("mappedDns")==true)
                     pending=Pair(intent,result)
                     val request=VpnService.prepare(this)
                     if(request!=null)startActivityForResult(request,401) else launch(true)
@@ -164,9 +165,12 @@ class Tunnel:VpnService(){
                     catch(e:java.io.IOException){Thread.sleep(100)}
                 }
                 check(ready&&proc.isAlive&&!closing&&!stopping)
-                val builder=Builder().setSession("IranProxy").setMtu(1400)
+                val mapped=i.getBooleanExtra("mappedDns",false)
+                val mtu=1280
+                val resolver=if(mapped) "198.18.0.2" else "1.1.1.1"
+                val builder=Builder().setSession("IranProxy").setMtu(mtu)
                     .addAddress("10.71.0.1",30).addAddress("fd00:71::1",126)
-                    .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("1.1.1.1")
+                    .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer(resolver)
                 val allow=i.getBooleanExtra("allow",false)
                 if(!allow)builder.addDisallowedApplication(packageName)
                 var count=0
@@ -182,7 +186,10 @@ class Tunnel:VpnService(){
                 if(i.getBooleanExtra("kill",false))heldRoute=ParcelFileDescriptor.dup(fd.fileDescriptor)
                 val file=File(cacheDir,"tunnel.yml")
                 val password=i.getStringExtra("password")!!
-                file.writeText("tunnel:\n  mtu: 1400\nsocks5:\n  address: 127.0.0.1\n  port: $port\n  udp: 'udp'\n  username: 'iran'\n  password: '$password'\n")
+                // Use a dedicated test range outside the VPN client subnet.
+                // Hand names to SOCKS without a public UDP resolver round trip.
+                val mapping=if(mapped) "mapdns:\n  address: $resolver\n  port: 53\n  network: 198.19.0.0\n  netmask: 255.255.0.0\n  cache-size: 8192\n" else ""
+                file.writeText("tunnel:\n  mtu: $mtu\nsocks5:\n  address: 127.0.0.1\n  port: $port\n  udp: 'udp'\n  udp-address: 127.0.0.1\n  username: 'iran'\n  password: '$password'\n$mapping")
                 started=TProxyService.TProxyStartService(file.path,fd.fd)
                 Thread.sleep(350)
                 check(started&&TProxyService.TProxyIsRunning()&&proc.isAlive&&!closing&&!stopping)

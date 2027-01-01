@@ -10,6 +10,35 @@ import 'package:iranproxy/ssh_route.dart';
 import 'package:iranproxy/vault.dart';
 
 void main() {
+  test(
+    'Android mapped DNS avoids UDP dependence and preserves explicit settings',
+    () {
+      for (final type in [
+        'ssh',
+        'http',
+        'socks',
+        'vless',
+        'vmess',
+        'trojan',
+        'shadowsocks',
+      ]) {
+        final out = <String, dynamic>{'type': type};
+        expect(useMappedDns({}, out), isTrue);
+        for (final state in <J>[
+          {'doh': true},
+          {'smartDns': true},
+          {'mappedDns': false},
+          {'iranList': true},
+          {'networks': '10.0.0.0/8'},
+        ]) {
+          expect(useMappedDns(state, out), isFalse);
+        }
+      }
+      for (final type in ['openvpn', 'wireguard']) {
+        expect(useMappedDns({}, {'type': type}), isFalse);
+      }
+    },
+  );
   const local = '127.0.0.1';
   const ports = {'direct': 31485, 'tls': 31490, 'ws': 31491, 'wss': 31492};
   final lab = Platform.environment['SSH_LAB'];

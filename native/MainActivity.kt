@@ -46,6 +46,17 @@ class MainActivity: FlutterFragmentActivity() {
                         }
                     }.start()
                 }
+                "network" -> {
+                    val cm=getSystemService(ConnectivityManager::class.java)
+                    val caps=cm.getNetworkCapabilities(cm.activeNetwork)
+                    result.success(when {
+                        caps==null -> "other"
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                        else -> "other"
+                    })
+                }
                 "vpnSettings" -> {
                     try { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)); result.success(null) }
                     catch(e:Exception){ result.error("settings","Unavailable",null) }

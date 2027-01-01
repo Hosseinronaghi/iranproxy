@@ -154,5 +154,6 @@ class AppRoutes {
 bool hasDirectRules(J s) =>
     s['lan'] == true ||
     s['iran'] == true ||
+    s['iranList'] == true ||
     (s['domains'] ?? '').isNotEmpty ||
     (s['networks'] ?? '').isNotEmpty;

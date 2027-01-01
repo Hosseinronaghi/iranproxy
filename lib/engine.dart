@@ -1,3 +1,4 @@
+import 'smart.dart';
 import 'routing.dart';
 export 'routing.dart';
 import 'ssh.dart';
@@ -28,6 +29,7 @@ J config(
   String? api,
   bool doh = false,
   String resolver = 'https',
+  String dnsHost = '1.1.1.1',
 }) {
   if (via != null &&
       (pool.isNotEmpty ||
@@ -35,6 +37,7 @@ J config(
           out['type'] == 'wireguard' ||
           jsonEncode(via) == jsonEncode(out)))
     bad();
+  if (!dnsHosts.contains(dnsHost)) bad();
   if (!['https', 'tls', 'quic'].contains(resolver)) bad();
   final tun = mode == 'tun';
   final sshRoute =
@@ -100,7 +103,7 @@ J config(
           {
             'type': resolver,
             'tag': 'secure',
-            'server': resolver == 'quic' ? '94.140.14.14' : '1.1.1.1',
+            'server': resolver == 'quic' ? '94.140.14.14' : dnsHost,
             if (resolver == 'quic')
               'tls': {'enabled': true, 'server_name': 'dns.adguard-dns.com'},
             if (resolver == 'https') 'path': '/dns-query',
@@ -260,14 +263,15 @@ class Engine {
       pool[n] = await prepare(pool[n]);
     }
     final hop = via == null ? null : await prepare(via['out']);
+    final routes = routesFor(state);
     final json = jsonEncode(
       x
           ? xconfig(
               p['out'],
               port,
               password,
-              domains: directDomains(state['domains'] ?? ''),
-              networks: directNetworks(state['networks'] ?? ''),
+              domains: routes.domains,
+              networks: routes.networks,
               lan: state['lan'] == true,
               iran: state['iran'] == true,
             )
@@ -282,10 +286,11 @@ class Engine {
               api: secret,
               lan: state['lan'] == true,
               iran: state['iran'] == true,
-              domains: directDomains(state['domains'] ?? ''),
-              networks: directNetworks(state['networks'] ?? ''),
+              domains: routes.domains,
+              networks: routes.networks,
               doh: state['doh'] == true,
               resolver: state['resolver'] ?? 'https',
+              dnsHost: state['dnsHost'] ?? '1.1.1.1',
             ),
     );
     if (android) {

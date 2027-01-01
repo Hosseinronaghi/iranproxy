@@ -323,7 +323,7 @@ extension _WindowsPage on _AppState {
     bool external,
   ) {
     final colors = Theme.of(c).colorScheme;
-    final row = selected;
+    final row = activeRow;
     final wide = width >= 800;
     final empty = row == null;
     final name = auto

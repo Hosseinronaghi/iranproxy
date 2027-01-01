@@ -1,3 +1,4 @@
+import 'smart.dart';
 import 'session.dart';
 import 'sn.dart';
 import 'ssh.dart';
@@ -27,6 +28,7 @@ import 'engine.dart';
 
 part 'bypass.dart';
 part 'desktop.dart';
+part 'smart_page.dart';
 
 Future<bool> windowsLite(Directory root) async {
   final marker = File('${root.path}/data/edition.txt');
@@ -92,6 +94,12 @@ class _AppState extends State<App> {
   final notices = GlobalKey<ScaffoldMessengerState>();
   final engine = Engine();
   final session = Session();
+  String currentNetwork = 'other';
+  (String, int)? dnsResult;
+  J? runningPlan;
+  J get plan => online && runningPlan != null ? runningPlan! : s;
+  J? get activeRow =>
+      list.where((p) => p['id'] == plan['selected']).firstOrNull;
   bool stopping = false;
   DateTime? stoppedAt;
   final usage = Usage();
@@ -208,6 +216,26 @@ class _AppState extends State<App> {
       if (jsonEncode(s) != before) await widget.vault.save(s);
     } catch (e) {
       final label = switch (e) {
+        StateError(message: 'Unmapped network') => t(
+          'ابتدا تنظیمات ${networkName(currentNetwork)} را در پروفایل شبکه ذخیره کنید.',
+          'Save a profile for ${networkName(currentNetwork)} in Settings first.',
+        ),
+        StateError(message: 'Missing server') => t(
+          'سرور ذخیره‌شده حذف شده است. پروفایل شبکه را دوباره ذخیره کنید.',
+          'Saved server missing. Save your network profile again.',
+        ),
+        StateError(message: 'Requires full') => t(
+          'این پروفایل شبکه به Xray در نسخهٔ کامل نیاز دارد.',
+          'This network profile requires Xray in Full.',
+        ),
+        StateError(message: 'DNS unavailable') => t(
+          'هیچ پاسخ معتبری از دو سرویس DNS امن دریافت نشد.',
+          'Neither secure DNS provider returned a valid response.',
+        ),
+        StateError(message: 'Core unavailable') => t(
+          'هسته به‌موقع آماده نشد. تنظیمات سرور و پورت‌ها را بررسی کنید.',
+          'Core failed to start. Check the server and local ports.',
+        ),
         FormatException() => t(
           'فرمت یا تنظیمات ناسازگار',
           'Invalid profile or settings',
@@ -306,7 +334,7 @@ class _AppState extends State<App> {
         down = data.$2;
         rate = usage.track(
           s,
-          s['pool'] == true ? 'pool' : engine.active!,
+          plan['pool'] == true ? 'pool' : engine.active!,
           DateTime.now(),
           up + down,
         );
@@ -656,10 +684,13 @@ class _AppState extends State<App> {
     }
     up = down = rate = 0;
     usage.reset();
-    final ov = selected!['out']['type'] == 'openvpn';
+    final cfg = await connectionPlan();
+    final target = list.firstWhere((p) => p['id'] == cfg['selected']) as J;
+    final ov = target['out']['type'] == 'openvpn';
     if (!ov &&
-        s['via'] != null &&
-        (!list.any((v) => v['id'] == s['via']) || s['via'] == s['selected'])) {
+        cfg['via'] != null &&
+        (!list.any((v) => v['id'] == cfg['via']) ||
+            cfg['via'] == cfg['selected'])) {
       notice(
         t(
           'سرور واسط حذف شده یا با مقصد یکسان است. آن را از تنظیمات تغییر دهید.',
@@ -668,7 +699,7 @@ class _AppState extends State<App> {
       );
       return;
     }
-    final apps = AppRoutes.fromState(s, android: android, windows: windows);
+    final apps = AppRoutes.fromState(cfg, android: android, windows: windows);
     if (apps.enabled && android) {
       try {
         if (await Engine.channel.invokeMethod<bool>('checkApps', {
@@ -690,8 +721,8 @@ class _AppState extends State<App> {
     if (!android &&
         apps.enabled &&
         !ov &&
-        s['xray'] == true &&
-        selected!['out']['type'] != 'ssh') {
+        cfg['xray'] == true &&
+        target['out']['type'] != 'ssh') {
       notice(
         t(
           'قانون برنامه‌ها به sing-box نیاز دارد. Xray را خاموش کنید.',
@@ -700,7 +731,7 @@ class _AppState extends State<App> {
       );
       return;
     }
-    if (ov && (hasDirectRules(s) || !android && apps.enabled)) {
+    if (ov && (hasDirectRules(cfg) || !android && apps.enabled)) {
       if (!await confirm(
         android
             ? t(
@@ -715,7 +746,7 @@ class _AppState extends State<App> {
         return;
     }
     if (ov) {
-      final content = selected!['source'] as String;
+      final content = target['source'] as String;
       if (!Platform.isAndroid) {
         if (await confirm(
           t(
@@ -734,7 +765,7 @@ class _AppState extends State<App> {
         return;
       }
       String? user, pass, key;
-      if (selected!['out']['auth']) {
+      if (target['out']['auth']) {
         user = await prompt(t('نام کاربری', 'Username'));
         if (user == null) return;
         pass = await prompt(t('رمز عبور', 'Password'), secret: true);
@@ -744,27 +775,29 @@ class _AppState extends State<App> {
         key = await prompt(t('رمز کلید', 'Key password'), secret: true);
         if (key == null) return;
       }
-      await engine.ovpn.connect(
-        selected!,
-        apps.names,
-        apps.only,
-        user,
-        pass,
-        key,
-      );
+      await engine.ovpn.connect(target, apps.names, apps.only, user, pass, key);
       engine.localPort = null;
-      engine.active = selected!['id'];
+      engine.active = target['id'];
       engine.since = DateTime.now();
     } else {
       for (final row in list) {
         if (row['out']['type'] != 'ssh') continue;
-        if ((s['pool'] == true ? row['star'] == true : row == selected) ||
-            row['id'] == s['via']) {
+        if ((cfg['pool'] == true ? row['star'] == true : row == target) ||
+            row['id'] == cfg['via']) {
           if (!await trust(row['out'])) return;
         }
       }
-      await engine.start(selected!, s);
+      if (cfg['smartDns'] == true) {
+        dnsResult = await chooseDns(probeDns);
+        cfg.addAll({
+          'dnsHost': dnsResult!.$1,
+          'doh': true,
+          'resolver': 'https',
+        });
+      }
+      await engine.start(target, cfg);
     }
+    runningPlan = cfg;
     session.connected();
     usage.track(s, engine.active!, DateTime.now(), 0);
   }
@@ -954,11 +987,11 @@ class _AppState extends State<App> {
   );
   Widget home(BuildContext c) {
     final colors = Theme.of(c).colorScheme;
-    final p = selected;
+    final p = activeRow;
     final ov = p?['out']['type'] == 'openvpn';
     final external = ov && !android;
-    final auto = s['pool'] == true && !ov;
-    final x = s['xray'] == true && !ov && p?['out']['type'] != 'ssh';
+    final auto = plan['pool'] == true && !ov;
+    final x = plan['xray'] == true && !ov && p?['out']['type'] != 'ssh';
     final mode = ov
         ? 'OpenVPN · ${p?['out']['protocol']}'
         : android
@@ -2298,7 +2331,7 @@ class _AppState extends State<App> {
                           s['mode'] = 'local';
 
                           s.remove('via');
-                          for (final k in ['doh', 'pool']) {
+                          for (final k in ['doh', 'smartDns', 'pool']) {
                             s[k] = false;
                           }
                         }
@@ -2397,9 +2430,9 @@ class _AppState extends State<App> {
               'doh',
               'رمزگذاری درخواست‌های DNS پورت ۵۳',
               'Encrypt port 53 DNS queries',
-              disable: x,
+              disable: x || s['smartDns'] == true,
             ),
-            if (!x && s['doh'] == true)
+            if (!x && s['doh'] == true && s['smartDns'] != true)
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: s['resolver'] ?? 'https',
@@ -2418,6 +2451,7 @@ class _AppState extends State<App> {
               ),
           ],
         ),
+        smartSettings(x),
         settingGroup(
           Icons.backup_outlined,
           t('پشتیبان رمزگذاری‌شدهٔ سرورها', 'Encrypted profile backup'),

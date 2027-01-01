@@ -1,0 +1,69 @@
+name: Check the common Android ARM64 engine with SSH and public TLS
+on:
+  push:
+    branches: [development/arm-core-21]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53204364748
+          pattern: IranProxy-Android*
+          merge-multiple: true
+          path: current
+      - name: Extract the identical Android library from the two packages
+        run: |
+          set -eu
+          for apk in current/*.apk; do
+            unzip -p "$apk" lib/arm64-v8a/libsingbox.so > sb
+            echo '0bd6dd0a782974dab9760c43704bbcf8274c51c46bd6d76efc3299e23316bfac  sb' | sha256sum -c
+          done
+          chmod 755 sb
+          python -m pip install asyncssh==2.22.0
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list > available
+          grep -E 'system-images;android-(2[7-9]|3[01]);(google_apis|default);arm64-v8a' available |head
+          image=$(grep -Eo 'system-images;android-(2[7-9]|3[01]);(google_apis|default);arm64-v8a' available | sort -u | head -1)
+          test -n "$image"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" >/dev/null
+          file=$(find "$ANDROID_HOME/system-images" -name system.img |grep arm64-v8a |head -1)
+          file "$file"
+          mkdir -p root/system/bin root/system/lib64
+          debugfs -R 'ls -p /' "$file" 2>/dev/null |head -30
+          for prefix in /system ''; do
+            debugfs -R "dump $prefix/bin/linker64 root/system/bin/linker64" "$file"
+            test -s root/system/bin/linker64 || continue
+            debugfs -R "rdump $prefix/lib64 root/system" "$file" >/dev/null 2>&1
+            break
+          done
+          chmod 755 root/system/bin/linker64
+          ls -l root/system/lib64/{liblog,libdl,libc}.so
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y qemu-user >/dev/null
+      - name: Verify the ARM64 executable performs password authentication and forwards HTTPS
+        run: |
+          set -euo pipefail
+          engine(){ qemu-aarch64 -L "$PWD/root" -E LD_LIBRARY_PATH="$PWD/root/system/lib64" ./sb "$@"; }
+          engine version
+          python -u tool/arm_fixture.py &
+          fixture=$!
+          trap 'kill "$fixture" || true' EXIT
+          for t in {1..20}; do [ -s pinned ] && break; sleep 1; done
+          test -s pinned
+          printf '{"inbounds":[{"type":"socks","listen":"127.0.0.1","listen_port":31081}],"outbounds":[{"type":"ssh","server":"127.0.0.1","server_port":31485,"user":"apptest","password":"labpass","host_key":["%s"]}]}' "$(cat pinned)" > connection.json
+          engine run -c stdin <connection.json &
+          pid=$!
+          for n in 1 2; do
+            curl -fsS --noproxy "" --retry 5 --retry-connrefused --max-time 15 --socks5-hostname 127.0.0.1:31081 https://one.one.one.one/cdn-cgi/trace -o trace
+            grep -q '^h=one.one.one.one' trace
+            echo "QA ARM64 SSH real HTTPS ok $(wc -c <trace) bytes"
+          done
+          kill "$pid" || true

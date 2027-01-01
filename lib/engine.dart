@@ -55,6 +55,15 @@ J config(
     bad();
   if (!['https', 'tls', 'quic'].contains(resolver)) bad();
   final tun = mode == 'tun';
+  final sshRoute =
+      out['type'] == 'ssh' ||
+      via?['type'] == 'ssh' ||
+      pool.any((v) => v['type'] == 'ssh');
+  if (sshRoute && (tun || password != null)) {
+    // TUN delivers DNS over UDP but SSH only transports TCP.
+    if (!doh || resolver == 'quic') resolver = 'https';
+    doh = true;
+  }
   return {
     'log': {'level': 'warn'},
     if (api != null)
@@ -620,6 +629,34 @@ Future<int> downloadTest(Engine engine, Uri target) async {
       if (size < 1024) bad();
       return (size * 1000000 / max(clock.elapsedMicroseconds, 1)).round();
     })().timeout(const Duration(seconds: 15));
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<int> tunnelDelay(Engine engine, Uri url) async {
+  if (engine.active == null ||
+      engine.secret == null ||
+      url.scheme != 'https' ||
+      url.host.isEmpty ||
+      url.userInfo.isNotEmpty)
+    bad();
+  final api = Uri.http('127.0.0.1:2091', '/proxies/proxy/delay', {
+    'url': url.toString(),
+    'timeout': '8000',
+  });
+  final client = HttpClient()..findProxy = (_) => 'DIRECT';
+  try {
+    return await (() async {
+      final request = await client.getUrl(api);
+      request.followRedirects = false;
+      request.headers.set('Authorization', 'Bearer ${engine.secret}');
+      final response = await request.close();
+      if (response.statusCode != 200) throw StateError('Tunnel test failed');
+      final result = jsonDecode(await response.transform(utf8.decoder).join());
+      if (result['delay'] is! int || result['delay'] < 0) bad();
+      return result['delay'] as int;
+    })().timeout(const Duration(seconds: 10));
   } finally {
     client.close(force: true);
   }

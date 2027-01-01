@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async' show StreamIterator;
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iranproxy/add.dart';
@@ -36,6 +37,21 @@ void main() {
       throwsFormatException,
     );
   });
+  test(
+    'SSH VPN uses TCP-compatible DNS and explicit route verification',
+    () async {
+      final out = link('ssh://alice:p@test.invalid')['out'];
+      final cfg = config(out, mode: 'tun', doh: true, resolver: 'quic');
+      expect(cfg['dns']['servers'].last['type'], 'https');
+      expect(cfg['route']['rules'].last['action'], 'hijack-dns');
+      await preflight(Platform.environment['SB']!, false, jsonEncode(cfg));
+      await expectLater(
+        tunnelDelay(Engine(), Uri.parse('http://example.invalid')),
+        throwsFormatException,
+      );
+    },
+    skip: Platform.environment['SB'] == null,
+  );
   for (final key in ['client', 'rsa']) {
     test('encrypted $key, local trust and HTTP or SSH first hop', () async {
       final src = account(key);
@@ -180,6 +196,44 @@ void main() {
           transportPort = tls.port;
           addTearDown(tls.close);
           tls.listen(forward);
+        } else if (variant == 'http') {
+          final proxy = await ServerSocket.bind(addr, 0);
+          addTearDown(proxy.close);
+          transportPort = proxy.port;
+          proxy.listen((peer) async {
+            final packets = StreamIterator<List<int>>(peer);
+            final header = <int>[];
+            int split = -1;
+            while (split < 0 &&
+                header.length < 8192 &&
+                await packets.moveNext()) {
+              header.addAll(packets.current);
+              split = latin1.decode(header).indexOf('\r\n\r\n');
+            }
+            expect(split, greaterThan(0));
+            expect(
+              latin1.decode(header),
+              startsWith('CONNECT 127.0.0.1:31482 '),
+            );
+            final ssh = await Socket.connect(addr, 31482);
+            try {
+              peer.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+              await peer.flush();
+              if (header.length > split + 4) ssh.add(header.sublist(split + 4));
+              await Future.any([
+                peer.addStream(ssh),
+                () async {
+                  while (await packets.moveNext()) {
+                    ssh.add(packets.current);
+                  }
+                }(),
+              ]);
+            } finally {
+              ssh.destroy();
+              peer.destroy();
+              await packets.cancel();
+            }
+          });
         } else {
           final srv = variant == 'wss'
               ? await HttpServer.bindSecure(addr, 0, ctx)
@@ -187,20 +241,11 @@ void main() {
           transportPort = srv.port;
           addTearDown(() => srv.close(force: true));
           srv.listen((request) async {
-            if (variant == 'http') {
-              expect(request.method, 'CONNECT');
-              final socket = await request.response.detachSocket(
-                writeHeaders: false,
-              );
-              socket.write('HTTP/1.1 200 OK\r\n\r\n');
-              await forward(socket);
-              return;
-            }
             final web = await WebSocketTransformer.upgrade(request);
             final ssh = await Socket.connect(addr, 31482);
             try {
               await Future.any([
-                web.addStream(ssh),
+                ssh.forEach(web.add),
                 ssh.addStream(web.cast<List<int>>()),
               ]);
             } catch (_) {

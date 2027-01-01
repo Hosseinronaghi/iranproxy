@@ -1185,6 +1185,45 @@ class _AppState extends State<App> {
                 ),
               ],
             ),
+          if (online &&
+              !ov &&
+              engine.secret != null &&
+              engine.localPort != null)
+            TextButton.icon(
+              icon: const Icon(Icons.network_check),
+              label: Text(t('آزمایش مسیر تونل', 'Verify tunnel')),
+              onPressed: () => act(() async {
+                final url = await prompt(
+                  t('نشانی HTTPS برای آزمایش', 'HTTPS test URL'),
+                  initial: 'https://www.gstatic.com/generate_204',
+                );
+                if (url == null) return;
+                try {
+                  final ms = await tunnelDelay(engine, Uri.parse(url));
+                  notice(
+                    t(
+                      'مسیر تأیید شد · ${number(ms)} میلی‌ثانیه',
+                      'Tunnel verified · $ms ms',
+                    ),
+                  );
+                } catch (_) {
+                  notice(
+                    t(
+                      'آزمایش مسیر ناموفق بود. اتصال را بررسی کنید.',
+                      'Tunnel test failed. Check connectivity.',
+                    ),
+                  );
+                }
+              }),
+            ),
+          if (p?['out']['type'] == 'ssh')
+            Text(
+              t(
+                'SSH فقط TCP را منتقل می‌کند. در حالت VPN و TUN برای DNS از HTTPS یا TLS استفاده می‌شود.',
+                'SSH forwards TCP only. VPN and TUN use DNS over HTTPS or TLS.',
+              ),
+              textAlign: TextAlign.center,
+            ),
           if (online)
             Text(
               t(

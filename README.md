@@ -12,17 +12,38 @@
 
 برای کمترین حجم، بستهٔ Lite متناسب با دستگاه را دریافت کنید. اگر پروفایل به Xray یا XHTTP وابسته است نسخهٔ کامل لازم است. در هر دو نسخه برای فایل‌های OpenVPN روی ویندوز و مک نصب OpenVPN Connect لازم است. در اندروید موتور OpenVPN داخل هر دو APK قرار دارد. حجم برنامه پس از نصب از حجم دانلود بیشتر است.
 
+## 1.2.0+15 • SSH, subscriptions and disconnect
+
+**فارسی**
+
+* در بخش افزودن، «از کلیپ‌بورد» را انتخاب کنید. لینک‌های SSH ساده و `sn://ssh?` در پیام چندخطی و QR شناخته می‌شوند. متن نمونه یا لینک خراب رد می‌شود. هر لینک ممکن است شامل رمز یا کلید خصوصی باشد.
+* برای سرور جدید SSH، نام کاربری، میزبان، پورت و رمز یا فایل کلید OpenSSH را انتخاب کنید. کلید عمومی میزبان را از راهی معتبر بگیرید. در نخستین اتصال، اثر انگشت نمایش‌داده‌شده را با اثر انگشت اعلام‌شده توسط مدیر سرور تطبیق دهید. امکان بازبینی از منوی «کلید میزبان» هر سرور وجود دارد. تغییر کلید از طریق اشتراک به‌صورت خودکار تأیید نمی‌شود.
+* برای اتصال با واسط HTTP CONNECT یا دو سرور SSH، سرور مقصد را انتخاب کنید و از تنظیمات، سرور واسط را به عنوان گام نخست تعیین کنید. برای SSH از sing-box استفاده می‌شود. وب‌سوکت به سرور سازگار با فریم باینری نیاز دارد.
+* «اشتراک‌ها» لینک HTTPS و لینک نصب اشتراک را می‌پذیرد. از منوی هر کارت، نام، نشانی، فیلتر نمایشی، زمان‌بندی و User-Agent را تغییر دهید. لمس تعداد سرورها همان گروه را باز می‌کند. هنگام خطای دریافت یا محتوای ناقص، آخرین فهرست معتبر باقی می‌ماند.
+* «قطع» درخواست توقف سرویس را ثبت می‌کند. پاسخ آماری دیررس مجاز به برگرداندن رابط به حالت متصل نیست. برای OpenVPN روی دسکتاپ از کنترل‌های OpenVPN Connect استفاده کنید.
+
+**Scope and verification**
+
+Both editions use the same SSH implementation. Only transport establishment and TLS/WS framing use the optional ephemeral loopback relay. The bundled sing-box verifies the SSH server, authenticates and forwards TCP. Direct SSH uses an OS TCP keepalive (30 s idle, 10 s interval) and opens a fresh SSH session on demand after connection loss. Manual stop takes precedence. There is no general UDP forwarding in SSH. Use plain SSH over an HTTP or second SSH hop. TLS/WS/WSS as a final hop combined with another upstream and desktop TUN with the Dart relay are explicitly rejected. Keep the app running during relay use. No remote shell or command execution is provided.
+
+NekoBox SSH v0 records use a bounded zlib and Kryo string codec. Custom embedded config overrides are rejected. Sharing plain SSH generates an sn link. Extended transports share a JSON profile or the original URI. Oversize QR data is copy-only. Shared data is sensitive.
+
+Subscription controls support plain lines, Base64, supported JSON and Clash subsets, HTTPS conditional requests, at most two same-origin HTTPS redirects, profile titles, announcement text, provider refresh intervals and traffic/expiry metadata. Paste install-sub URLs from V2Box or v2rayNG. No system URL registration. Provider-locked links and arbitrary full Xray configs are unsupported. Refresh runs while the app is open and disconnected. A disabled group is skipped by scheduled and bulk refresh. Its cached profiles are retained.
+
+Run `dart run tool/icons.dart test` after package resolution for tests or pass `android`, `windows` or `macos` for platform assets. Only the small in-app mark and target launcher sizes ship in packages. CI uses disposable keys with a loopback-only OpenSSH fixture. Device VPN consent, system proxy recovery, sleep, background transitions, DNS and IP leaks, independent OpenVPN interoperability and signing still require platform acceptance. These are internal builds.
+
 ## Development
 
 Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). No tag or public release is created. The Android test build is debug signed. Never use its identity for public distribution.
 
-For a Linux CI host with network namespace access, system SQLite and curl:
+For a disposable Linux CI runner with network namespace access, sudo, OpenSSH, system SQLite and curl:
 
 ```sh
 python3 tool/prepare.py test
 flutter pub get --enforce-lockfile
-dart analyze lib test
-SB="$PWD/build/tool/sing-box" XR="$PWD/build/tool/xray" flutter test --no-pub -r expanded
+dart run tool/icons.dart test
+dart analyze lib test tool/icons.dart
+bash tool/ssh_check.sh
 ```
 
 Use `python tool/prepare.py android`, `windows` or `macos` on the matching builder. Android needs SDK and NDK 28.2.13676358 on Linux. Place the desktop engine binaries alongside the application executable as in CI. macOS uses unsandboxed child processes for local/system proxy and an ad hoc build. There is no signed Network Extension.

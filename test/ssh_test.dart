@@ -133,7 +133,16 @@ void main() {
       skip: lab == null,
     );
   }
-  for (final variant in ['client', 'rsa', 'chain', 'wrong host']) {
+  for (final variant in [
+    'client',
+    'rsa',
+    'chain',
+    'http',
+    'tls',
+    'ws',
+    'wss',
+    'wrong host',
+  ]) {
     test('OpenSSH loopback SOCKS5 $variant', () async {
       final http = await HttpServer.bind('127.0.0.1', 31483);
       addTearDown(() => http.close(force: true));
@@ -141,10 +150,76 @@ void main() {
         req.response.write('verified');
         req.response.close();
       });
-      final src = account(variant == 'rsa' ? 'rsa' : 'client');
+      var src = account(variant == 'rsa' ? 'rsa' : 'client');
       if (variant == 'wrong host')
         src['host_key'] = hostKeys(read('client.pub'));
-      final hop = variant == 'chain' ? account('rsa') : null;
+      J? hop = variant == 'chain' ? account('rsa') : null;
+      if (['tls', 'ws', 'wss', 'http'].contains(variant)) {
+        final ctx = SecurityContext()
+          ..useCertificateChain('$lab/cert.pem')
+          ..usePrivateKey('$lab/key.pem');
+        final trust = SecurityContext()
+          ..setTrustedCertificates('$lab/cert.pem');
+        final bridge = SshBridges();
+        addTearDown(bridge.close);
+        final addr = InternetAddress.loopbackIPv4;
+        late int transportPort;
+        Future<void> forward(Socket peer) async {
+          final ssh = await Socket.connect(addr, 31482);
+          try {
+            await Future.any([peer.addStream(ssh), ssh.addStream(peer)]);
+          } catch (_) {
+          } finally {
+            ssh.destroy();
+            peer.destroy();
+          }
+        }
+
+        if (variant == 'tls') {
+          final tls = await SecureServerSocket.bind(addr, 0, ctx);
+          transportPort = tls.port;
+          addTearDown(tls.close);
+          tls.listen(forward);
+        } else {
+          final srv = variant == 'wss'
+              ? await HttpServer.bindSecure(addr, 0, ctx)
+              : await HttpServer.bind(addr, 0);
+          transportPort = srv.port;
+          addTearDown(() => srv.close(force: true));
+          srv.listen((request) async {
+            if (variant == 'http') {
+              expect(request.method, 'CONNECT');
+              final socket = await request.response.detachSocket(
+                writeHeaders: false,
+              );
+              socket.write('HTTP/1.1 200 OK\r\n\r\n');
+              await forward(socket);
+              return;
+            }
+            final web = await WebSocketTransformer.upgrade(request);
+            final ssh = await Socket.connect(addr, 31482);
+            try {
+              await Future.any([
+                web.addStream(ssh),
+                ssh.addStream(web.cast<List<int>>()),
+              ]);
+            } catch (_) {
+            } finally {
+              ssh.destroy();
+              web.close();
+            }
+          });
+        }
+        if (variant == 'http') {
+          hop = link('http://127.0.0.1:$transportPort')['out'];
+        } else {
+          src = await bridge.wrap(
+            {...src, 'server_port': transportPort, 'ip_transport': variant},
+            token(),
+            context: trust,
+          );
+        }
+      }
       final proc = await Process.start(Platform.environment['SB']!, [
         'run',
         '-c',

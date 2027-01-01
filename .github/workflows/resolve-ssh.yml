@@ -1,0 +1,28 @@
+name: Check SSH client dependency and lockfile
+on:
+  push:
+    branches: [maintenance/ssh-dependency-19]
+    paths: [.github/workflows/resolve-ssh.yml]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - run: |
+          set -eu
+          sed -i '/^  cryptography:/a\  dartssh2: ^4.5.1' pubspec.yaml
+          flutter pub get
+          git diff pubspec.lock
+          echo BEGIN_RESOLVED_LOCK
+          cat pubspec.lock
+          echo END_RESOLVED_LOCK
+          grep -nE 'onVerifyHostKeyBlob|this.ident|class SSHClient|SSHHostKey.getType' ~/.pub-cache/hosted/pub.dev/dartssh2-*/lib/src/ssh_client.dart

@@ -1,0 +1,74 @@
+name: Check release policies and link them from v1.3.1
+on:
+  push:
+    branches: [maintenance/release-policies-v131]
+    paths: [.github/workflows/release-policies.yml]
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 707dd266774c947bf0961aef0aa424ab0d9c2bde
+          persist-credentials: false
+      - run: |
+          set -eu
+          python -m pip install playwright==1.51.0
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(channel='chrome')
+              for width in [320,390,800,1440]:
+                  page = browser.new_page(viewport={'width':width,'height':920},color_scheme='light')
+                  errors = []
+                  page.on('pageerror', lambda e: errors.append(str(e)))
+                  for name in ['index.html','policies.html']:
+                      page.goto(Path(name).resolve().as_uri())
+                      page.evaluate("document.fonts.ready")
+                      for dark in [True, False]:
+                          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width,name)
+                          assert page.evaluate('Array.from(document.images).every(i=>i.naturalWidth>0)')
+                          page.locator('#theme').click()
+                          assert page.locator('html').evaluate('e=>e.classList.contains("dark")') == dark
+                      if name == 'index.html':
+                          assert page.locator('a.file').count() == 10
+                      else:
+                          assert page.locator('#code-signing').count() == page.locator('#privacy').count() == 1
+                  assert not errors, errors
+                  page.close()
+                  print('Passed mobile/desktop layout at width', width)
+              browser.close()
+          PY
+  notes:
+    if: github.repository == 'Hosseinronaghi/iranproxy' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Prepend policy links only to unchanged v1.3.1 notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/506503293"
+          gh api "$endpoint" > before.json
+          python - <<'PY'
+          import json,hashlib
+          r=json.load(open('before.json'))
+          assert r['tag_name']=='v1.3.1' and r['id']==506503293 and not r['draft'] and not r['prerelease']
+          assert hashlib.sha256(r['body'].replace('\r\n','\n').encode()).hexdigest()=='1593c9286b94b2efd51a048306712a5c0754ba48302012ae8cecb3980a69eedb'
+          json.dump({'body':"[Code signing policy](https://hosseinronaghi.github.io/iranproxy/policies.html#code-signing) · [حریم خصوصی](https://hosseinronaghi.github.io/iranproxy/policies.html#privacy) · [GPL-3.0-only](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE)\n\nنسخه‌های ویندوز این انتشار امضای رسمی ندارند. استفاده از خدمات SignPath Foundation منوط به پذیرش پروژه و تأیید امضاست.\n\n"+r['body']},open('notes.json','w'))
+          PY
+          gh api --method PATCH "$endpoint" --input notes.json > after.json
+          python - <<'PY'
+          import json
+          a,b,n=[json.load(open(name+'.json')) for name in ('before','after','notes')]
+          assert a['tag_name']==b['tag_name'] and b['body'].replace('\r\n','\n')==n['body'].replace('\r\n','\n')
+          files=lambda r: sorted((f['id'],f['name'],f['size'],f.get('digest')) for f in r['assets'])
+          assert files(a)==files(b)
+          PY

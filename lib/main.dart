@@ -120,7 +120,9 @@ class _AppState extends State<App> {
         ? '$n B'
         : n < 1048576
         ? '${(n / 1024).toStringAsFixed(1)} KB'
-        : '${(n / 1048576).toStringAsFixed(2)} MB',
+        : n < 1073741824
+        ? '${(n / 1048576).toStringAsFixed(2)} MB'
+        : '${(n / 1073741824).toStringAsFixed(2)} GB',
   );
   int page = 0, up = 0, down = 0, rate = 0, ticks = 0;
   String query = '';
@@ -209,7 +211,9 @@ class _AppState extends State<App> {
     if (ticks % 60 == 1 && s['auto'] == true) {
       final due = nextFeed(s['feeds'], DateTime.now().millisecondsSinceEpoch);
       if (due != null && !online) {
-        await act(() => scheduled(s, due));
+        await act(() async {
+          await scheduled(s, due);
+        });
         return;
       }
     }
@@ -337,11 +341,7 @@ class _AppState extends State<App> {
         value = utf8.decode(data);
       }
     } else if (kind == 'feed') {
-      final url = await prompt(
-        t('نشانی اشتراک HTTPS', 'HTTPS subscription URL'),
-        secret: true,
-      );
-      if (url != null) await refresh(s, url);
+      await editFeed();
       return;
     } else {
       value = await prompt(
@@ -350,10 +350,25 @@ class _AppState extends State<App> {
       );
     }
     if (value == null) return;
-    final raw = value;
-    final (items, skipped) = await Isolate.run(() => parse(raw));
+    final raw = value.trim();
+    final candidate = Uri.tryParse(raw);
+    if (candidate != null &&
+        !raw.contains(RegExp(r'\s')) &&
+        (['v2box', 'v2rayng', 'v2rayn'].contains(candidate.scheme) ||
+            candidate.scheme == 'https' &&
+                candidate.userInfo.isEmpty &&
+                (!candidate.hasPort ||
+                    candidate.path.length > 1 ||
+                    candidate.hasQuery))) {
+      await editFeed(initial: raw);
+      return;
+    }
+    final (items, skipped) = await parseIsolated(raw);
     final count = list.length;
     merge(s, items);
+    feedGroup = null;
+    query = '';
+    stars = false;
     page = 1;
     notice(
       t(
@@ -1152,6 +1167,7 @@ class _AppState extends State<App> {
     final filtered = list
         .where(
           (p) =>
+              belongsTo(p, feedGroup, s['feeds']) &&
               (!stars || p['star']) &&
               [
                 p['name'],
@@ -1163,6 +1179,29 @@ class _AppState extends State<App> {
         .toList();
     return Column(
       children: [
+        if (s['feeds'].isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: Text(t('همه', 'All')),
+                  selected: feedGroup == null,
+                  onSelected: (_) => setState(() => feedGroup = null),
+                ),
+                for (final f in s['feeds'])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8),
+                    child: ChoiceChip(
+                      label: Text(feedName(f)),
+                      selected: feedGroup == f['id'],
+                      onSelected: (_) => setState(() => feedGroup = f['id']),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextFormField(
@@ -1327,111 +1366,381 @@ class _AppState extends State<App> {
     );
   }
 
-  Widget feeds() => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      section(t('اشتراک‌ها', 'Subscriptions')),
-      FilledButton.icon(
-        onPressed: online ? null : () => act(() => import('feed')),
-        icon: const Icon(Icons.add),
-        label: Text(t('افزودن اشتراک', 'Add feed')),
-      ),
-      toggle(
-        'auto',
-        'به‌روزرسانی طبق زمان‌بندی هنگام باز بودن برنامه و قطع تونل',
-        'Refresh on schedule while open and disconnected',
-      ),
-      for (final f in s['feeds'])
-        Card(
-          child: ListTile(
-            title: Text(
-              Uri.parse(f['url']).host,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(feedInfo(f)),
-            onTap: online
-                ? null
-                : () => act(() async {
-                    final v = await showDialog<int>(
-                      context: ui,
-                      builder: (c) => SimpleDialog(
-                        title: Text(
-                          t('فاصلهٔ به‌روزرسانی', 'Refresh interval'),
-                        ),
-                        children: [
-                          for (final n in [0, 1, 3, 6, 12, 24, 48, 168])
-                            SimpleDialogOption(
-                              onPressed: () => Navigator.pop(c, n),
-                              child: Text(
-                                n == 0
-                                    ? t('دستی', 'Manual')
-                                    : t('${number(n)} ساعت', '$n hours'),
+  String? feedGroup;
+  void showGroup(String id) {
+    setState(() {
+      feedGroup = id;
+      query = '';
+      stars = false;
+      page = 1;
+    });
+  }
+
+  Future<void> editFeed({J? previous, String? initial}) async {
+    final (url, label) = initial == null
+        ? (previous?['url'] as String? ?? '', '')
+        : feedAddress(initial);
+    final fields = <String, String>{
+      'name': previous?['name'] ?? label,
+      'url': url,
+      'agent': previous?['agent'] ?? '',
+      'filter': previous?['filter'] ?? '',
+    };
+    int? hours = previous?['hours'];
+    bool enabled = previous?['enabled'] ?? true, visible = false;
+    String? error;
+    final accept = await showDialog<bool>(
+      context: ui,
+      builder: (c) => StatefulBuilder(
+        builder: (c, update) => AlertDialog(
+          insetPadding: const EdgeInsets.all(12),
+          title: Text(
+            previous == null
+                ? t('افزودن اشتراک', 'Add subscription')
+                : t('ویرایش اشتراک', 'Edit subscription'),
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 440,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final field in {
+                    'name': t('نام دلخواه', 'Name'),
+                    'url': t(
+                      'نشانی HTTPS یا لینک نصب',
+                      'HTTPS or install link',
+                    ),
+                    'filter': t('فیلتر نام سرورها', 'Server name filter'),
+                    'agent': 'User-Agent',
+                  }.entries)
+                    TextFormField(
+                      key: ValueKey(field.key),
+                      initialValue: fields[field.key],
+                      onChanged: (v) => fields[field.key] = v.trim(),
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      obscureText: field.key == 'url' && !visible,
+                      textDirection:
+                          field.key == 'name' || field.key == 'filter'
+                          ? null
+                          : TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: field.value,
+                        suffixIcon: field.key != 'url'
+                            ? null
+                            : IconButton(
+                                onPressed: () =>
+                                    update(() => visible = !visible),
+                                icon: Icon(
+                                  visible
+                                      ? Icons.visibility_off
+                                      : Icons.visibility,
+                                ),
                               ),
-                            ),
-                        ],
                       ),
-                    );
-                    if (v != null) f['hours'] = v;
-                  }),
-            trailing: Wrap(
+                    ),
+                  DropdownButtonFormField<int>(
+                    initialValue: hours ?? -1,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: t('فاصلهٔ به‌روزرسانی', 'Refresh interval'),
+                    ),
+                    items: [
+                      for (final n in {-1, 0, 1, 3, 6, 12, 24, 48, 168, ?hours})
+                        DropdownMenuItem(
+                          value: n,
+                          child: Text(
+                            n < 0
+                                ? t('پیشنهاد سرویس', 'Provider default')
+                                : n == 0
+                                ? t('دستی', 'Manual')
+                                : t('${number(n)} ساعت', '$n hours'),
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => update(() => hours = v == -1 ? null : v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      t(
+                        'به‌روزرسانی گروهی و خودکار',
+                        'Include in bulk and auto updates',
+                      ),
+                    ),
+                    value: enabled,
+                    onChanged: (v) => update(() => enabled = v),
+                  ),
+                  if (error != null) Text(error!),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(t('لغو', 'Cancel')),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  feedAddress(fields['url']!);
+                  Navigator.pop(c, true);
+                } catch (_) {
+                  update(
+                    () => error = t(
+                      'لینک HTTPS معتبر وارد کنید',
+                      'Enter a valid HTTPS link',
+                    ),
+                  );
+                }
+              },
+              child: Text(t('ذخیره', 'Save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accept != true) return;
+    final (target, linkName) = feedAddress(fields['url']!);
+    if (fields['name']!.isEmpty) fields['name'] = linkName;
+    final options = <String, dynamic>{
+      ...?previous,
+      ...fields,
+      'hours': hours,
+      'enabled': enabled,
+      'url': target,
+    };
+    if (previous != null && previous['url'] == target && hours != null) {
+      previous.addAll(options);
+    } else {
+      await refresh(s, target, settings: options);
+    }
+    page = 2;
+    feedGroup = null;
+  }
+
+  Future<void> refreshFeeds([J? single]) async {
+    final rows = single == null
+        ? (s['feeds'] as List).where((f) => f['enabled'] != false).toList()
+        : [single];
+    int ok = 0;
+    for (final f in rows) {
+      if (await scheduled(s, f)) ok++;
+    }
+    notice(
+      t(
+        '${number(ok)} اشتراک به‌روز شد، ${number(rows.length - ok)} خطا',
+        '$ok refreshed · ${rows.length - ok} failed',
+      ),
+    );
+  }
+
+  Widget feeds() => RefreshIndicator(
+    onRefresh: () => online ? Future<void>.value() : act(() => refreshFeeds()),
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(14),
+      children: [
+        section(t('اشتراک‌ها', 'Subscriptions')),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            FilledButton.icon(
+              onPressed: online ? null : () => act(() => editFeed()),
+              icon: const Icon(Icons.add),
+              label: Text(t('اشتراک جدید', 'New subscription')),
+            ),
+            IconButton(
+              tooltip: t('از کلیپ‌بورد', 'From clipboard'),
+              onPressed: online
+                  ? null
+                  : () => act(() async {
+                      final value = (await Clipboard.getData(
+                        'text/plain',
+                      ))?.text;
+                      if (value != null) await editFeed(initial: value);
+                    }),
+              icon: const Icon(Icons.content_paste),
+            ),
+            if (s['feeds'].isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: online ? null : () => act(() => refreshFeeds()),
+                icon: const Icon(Icons.sync),
+                label: Text(t('به‌روزرسانی همه', 'Refresh all')),
+              ),
+          ],
+        ),
+        toggle(
+          'auto',
+          'به‌روزرسانی زمان‌بندی‌شده در برنامهٔ باز و بدون اتصال',
+          'Scheduled updates while open and disconnected',
+        ),
+        if (online)
+          Text(
+            t(
+              'برای تغییر اشتراک، ابتدا اتصال را قطع کنید.',
+              'Disconnect before updating subscriptions.',
+            ),
+          ),
+        if (s['feeds'].isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              t(
+                'لینک اشتراک را وارد کنید. سرورهای هر اشتراک در یک گروه جدا نمایش داده می‌شوند.',
+                'Import a subscription to organize its servers in a separate group.',
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        for (final f in s['feeds']) feedCard(f),
+      ],
+    ),
+  );
+  Widget feedCard(J f) {
+    final u = f['usage'] as Map? ?? {};
+    final used = (u['upload'] ?? 0) + (u['download'] ?? 0),
+        total = u['total'] ?? 0;
+    final count = list.where((p) => belongsTo(p, f['id'], s['feeds'])).length;
+    final expires = u['expire'] ?? 0;
+    final expiry = expires > 0
+        ? DateTime.fromMillisecondsSinceEpoch(expires * 1000)
+        : null;
+    final now = DateTime.now();
+    final expired = expiry?.isBefore(now) ?? false;
+    final when = DateTime.fromMillisecondsSinceEpoch(
+      f['last'],
+    ).toString().substring(0, 16);
+    final h = f['hours'] ?? 6;
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                IconButton(
-                  onPressed: online
-                      ? null
-                      : () => act(() => refresh(s, f['url'])),
-                  icon: const Icon(Icons.refresh),
+                Expanded(
+                  child: Text(
+                    feedName(f),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
+                  ),
                 ),
                 IconButton(
-                  onPressed: online
-                      ? null
-                      : () => act(() async {
-                          if (await confirm(
-                            t(
-                              'اشتراک و سرورهای اختصاصی آن حذف شوند؟',
-                              'Remove feed and its exclusive servers?',
-                            ),
-                          )) {
-                            merge(s, [], feed: f['id']);
-                            s['feeds'].remove(f);
-                          }
-                        }),
-                  icon: const Icon(Icons.delete_outline),
+                  tooltip: t('به‌روزرسانی', 'Refresh'),
+                  onPressed: online ? null : () => act(() => refreshFeeds(f)),
+                  icon: const Icon(Icons.refresh),
+                ),
+                PopupMenuButton<String>(
+                  enabled: !online,
+                  onSelected: (key) => act(() async {
+                    if (key == 'edit') {
+                      await editFeed(previous: f);
+                    }
+                    if (key == 'remove' &&
+                        await confirm(
+                          t(
+                            'اشتراک و سرورهای اختصاصی آن حذف شوند؟',
+                            'Remove subscription and its exclusive servers?',
+                          ),
+                        )) {
+                      merge(s, [], feed: f['id']);
+                      s['feeds'].remove(f);
+                      if (feedGroup == f['id']) feedGroup = null;
+                    }
+                  }),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: Text(t('ویرایش', 'Edit')),
+                    ),
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text(t('حذف', 'Remove')),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-        ),
-    ],
-  );
-  String feedInfo(J f) {
-    final u = f['usage'];
-    return [
-      f['hours'] == 0
-          ? t('دستی', 'Manual')
-          : t(
-              'هر ${number(f['hours'] ?? 6)} ساعت',
-              'Every ${f['hours'] ?? 6} h',
+            Text(
+              '${Uri.parse(f['url']).host}  ·  ${f['enabled'] == false
+                  ? t('متوقف', 'Paused')
+                  : h == 0
+                  ? t('دستی', 'Manual')
+                  : t('هر ${number(h)} ساعت', 'Every $h h')}',
             ),
-      if (f['retry'] != null)
-        t(
-          'به‌روزرسانی ناموفق، تلاش مجدد خودکار',
-          'Refresh failed, retry scheduled',
+            const SizedBox(height: 10),
+            if (total > 0) ...[
+              LinearProgressIndicator(
+                value: (used / total).clamp(0.0, 1.0),
+                borderRadius: BorderRadius.circular(6),
+                minHeight: 7,
+              ),
+              const SizedBox(height: 6),
+              Text('${bytes(used)} / ${bytes(total)}'),
+            ] else if (u.containsKey('total'))
+              Text('${bytes(used)} · ${t('نامحدود', 'Unlimited')}'),
+            if (expiry != null)
+              Text(
+                expired
+                    ? t('منقضی شده', 'Expired')
+                    : t(
+                        '${number((expiry.difference(now).inSeconds / 86400).ceil())} روز تا انقضا',
+                        '${(expiry.difference(now).inSeconds / 86400).ceil()} days left',
+                      ),
+              ),
+            if (text(f['announcement']).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  f['announcement'],
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            if (f['retry'] != null)
+              Text(
+                t(
+                  'خطا در دریافت، فهرست قبلی حفظ شد',
+                  'Refresh failed. Previous servers kept.',
+                ),
+                style: TextStyle(color: Theme.of(ui).colorScheme.error),
+              ),
+            Text(
+              t('آخرین دریافت  ${number(when)}', 'Last synced  $when'),
+              style: Theme.of(ui).textTheme.bodySmall,
+            ),
+            if (f['added'] != null)
+              Text(
+                t(
+                  '${number(f['added'])} جدید، ${number(f['removed'])} حذف شده',
+                  "${f['added']} added · ${f['removed']} removed",
+                ),
+                style: Theme.of(ui).textTheme.bodySmall,
+              ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => showGroup(f['id']),
+                icon: const Icon(Icons.dns_outlined),
+                label: Text(
+                  t('نمایش ${number(count)} سرور', 'View $count servers'),
+                ),
+              ),
+            ),
+          ],
         ),
-      number(
-        DateTime.fromMillisecondsSinceEpoch(
-          f['last'],
-        ).toString().substring(0, 16),
       ),
-      if (u['total'] != null)
-        '${bytes((u['upload'] ?? 0) + (u['download'] ?? 0))} / ${bytes(u['total'])}',
-      if ((u['expire'] ?? 0) > 0)
-        number(
-          DateTime.fromMillisecondsSinceEpoch(
-            u['expire'] * 1000,
-          ).toString().substring(0, 10),
-        ),
-    ].join('\n');
+    );
   }
 
   Widget toggle(String key, String f, String e, {bool disable = false}) =>

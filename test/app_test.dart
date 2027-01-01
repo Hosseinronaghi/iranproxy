@@ -120,6 +120,40 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('compact subscriptions tab selects just the provider group', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 740);
+    addTearDown(tester.view.reset);
+    final s = await vault.load();
+    s['lang'] = 'en';
+    s['feeds'] = [
+      <String, dynamic>{
+        'id': 'x',
+        'url': 'https://example.test/secret',
+        'name': 'Blue',
+        'usage': {'total': 500, 'download': 200},
+        'last': 1000,
+      },
+    ];
+    merge(s, parse(link1).$1, feed: 'x');
+    merge(s, parse('socks://local.test:1080#Local').$1);
+    await tester.pumpWidget(App(vault, s));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Feeds').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('secret'), findsNothing);
+    await tester.ensureVisible(find.text('View 1 servers'));
+    await tester.tap(find.text('View 1 servers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test'), findsOneWidget);
+    expect(find.text('Local'), findsNothing);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
   for (final width in [320.0, 360.0, 800.0, 1150.0]) {
     testWidgets('RTL and English navigation $width', (tester) async {
       tester.view.devicePixelRatio = 1;

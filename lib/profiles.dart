@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'ssh.dart';
 import 'sn.dart';
 import 'dart:convert';
@@ -383,6 +384,14 @@ J clash(Map m) {
   return (result.values.toList(), failed);
 }
 
+bool belongsTo(Map p, String? id, List feeds) {
+  if (id == null) return true;
+  if (!(p['owners'] as List).contains(id)) return false;
+  final f = feeds.where((f) => f['id'] == id).firstOrNull;
+  final filter = text(f?['filter']).trim().toLowerCase();
+  return filter.isEmpty || (p['name'] as String).toLowerCase().contains(filter);
+}
+
 void merge(J state, List<J> fresh, {String? feed}) {
   final list = state['profiles'] as List;
   final index = {for (final p in list) p['id']: p};
@@ -411,47 +420,160 @@ void merge(J state, List<J> fresh, {String? feed}) {
     state['selected'] = list.isEmpty ? null : list.first['id'];
 }
 
-Future<void> refresh(J state, String url) async {
-  final uri = Uri.parse(url);
-  if (uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty)
+(String, String) feedAddress(String raw) {
+  var uri = Uri.parse(raw.trim());
+  var name = Uri.decodeComponent(uri.fragment);
+  if (['v2box', 'v2rayng', 'v2rayn'].contains(uri.scheme) &&
+      ['install-sub', 'install-config'].contains(uri.host)) {
+    final q = uri.queryParameters;
+    if (['true', '1'].contains(q['lock'])) bad();
+    name = q['name'] ?? q['remark'] ?? q['remarks'] ?? name;
+    uri = Uri.parse(q['url'] ?? bad());
+  }
+  if (uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.toString().length > 8192 ||
+      uri.port < 1 ||
+      uri.port > 65535)
     bad();
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-  try {
-    await (() async {
-      final req = await client.getUrl(uri);
-      req.followRedirects = false;
-      final response = await req.close();
-      if (response.statusCode != 200) bad();
-      final data = <int>[];
-      await for (final chunk in response) {
-        if (data.length + chunk.length > 4194304) bad();
-        data.addAll(chunk);
-      }
-      final (items, skipped) = parse(utf8.decode(data));
-      if (skipped != 0) bad();
-      final id = hash(url);
+  return (uri.removeFragment().toString(), cleanTitle(name));
+}
 
-      final feeds = state['feeds'] as List;
-      final old = feeds.where((f) => f['id'] == id).firstOrNull;
-      final usage = <String, int>{};
-      for (final pair
-          in (response.headers.value('subscription-userinfo') ?? '').split(
-            ';',
-          )) {
-        final kv = pair.trim().split('=');
-        if (kv.length == 2 && int.tryParse(kv.last) != null)
-          usage[kv.first] = int.parse(kv.last);
+String cleanTitle(String? s) {
+  if (s == null) return '';
+  try {
+    if (s.toLowerCase().startsWith('base64:'))
+      s = decode64(s.substring(7).trim());
+    final t = s
+        .replaceAll(RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]'), ' ')
+        .trim();
+    return t.length > 280 ? t.substring(0, 280) : t;
+  } catch (_) {
+    return '';
+  }
+}
+
+String feedName(Map f) {
+  for (final v in [f['name'], f['title']]) {
+    if (v is String && v.trim().isNotEmpty) return v;
+  }
+  return Uri.parse(f['url']).host;
+}
+
+Map<String, int> parseUsage(String? header) {
+  final stats = <String, int>{};
+  for (final pair in (header ?? '').split(';')) {
+    final kv = pair.trim().split('=');
+    final k = kv.first.trim().toLowerCase(), n = int.tryParse(kv.last.trim());
+    if (kv.length == 2 &&
+        n != null &&
+        n >= 0 &&
+        ['upload', 'download', 'expire', 'total'].contains(k) &&
+        (k != 'expire' || n < 253402300800))
+      stats[k] = n;
+  }
+  return stats;
+}
+
+Future<(List<J>, int)> parseIsolated(String body) =>
+    Isolate.run(() => parse(body));
+
+Future<void> refresh(
+  J state,
+  String input, {
+  J? settings,
+  SecurityContext? context,
+}) async {
+  final (url, label) = feedAddress(input);
+  final id = hash(url);
+  final feeds = state['feeds'] as List;
+  final previous = feeds.where((f) => f['id'] == id).firstOrNull as J?;
+  final oldId = settings?['id'] ?? id;
+  if (oldId != id && previous != null) bad();
+  final opts = <String, dynamic>{...?previous, ...?settings};
+  if (label.isNotEmpty && text(opts['name']).isEmpty) opts['name'] = label;
+  final agent = text(opts['agent']).trim();
+  if (agent.length > 180 || agent.contains(RegExp(r'[^\x20-\x7e]'))) bad();
+  final client = HttpClient(context: context)
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..userAgent = agent.isEmpty ? 'IranProxy/1.2.0' : agent;
+  try {
+    final (body, headers, status) = await (() async {
+      var uri = Uri.parse(url);
+      for (int n = 0; n <= 2; n++) {
+        final req = await client.getUrl(uri);
+        req.followRedirects = false;
+        if (oldId == id && opts['etag'] != null)
+          req.headers.set('If-None-Match', opts['etag']);
+        final res = await req.close();
+        if (res.isRedirect) {
+          final next = uri.resolve(res.headers.value('location') ?? bad());
+          if (next.scheme != 'https' ||
+              next.userInfo.isNotEmpty ||
+              next.origin != uri.origin)
+            bad();
+          uri = next;
+          continue;
+        }
+        if (res.statusCode != 200 &&
+            !(res.statusCode == 304 && previous != null && oldId == id))
+          bad();
+        final bytes = <int>[];
+        await for (final chunk in res) {
+          if (bytes.length + chunk.length > 4194304) bad();
+          bytes.addAll(chunk);
+        }
+        return (utf8.decode(bytes), res.headers, res.statusCode);
       }
-      merge(state, items, feed: id);
-      if (old != null) feeds.remove(old);
-      feeds.add({
-        'hours': old?['hours'] ?? 6,
-        'url': url,
-        'id': id,
-        'usage': usage,
-        'last': DateTime.now().millisecondsSinceEpoch,
-      });
+      bad();
     })().timeout(const Duration(seconds: 24));
+    final meta =
+        <String, dynamic>{
+            ...opts,
+            'url': url,
+            'id': id,
+            'last': DateTime.now().millisecondsSinceEpoch,
+            'enabled': opts['enabled'] ?? true,
+          }
+          ..remove('retry')
+          ..remove('failures');
+    String? header(String k) => headers[k]?.firstOrNull;
+    if (header('subscription-userinfo') != null || status == 200)
+      meta['usage'] = parseUsage(header('subscription-userinfo'));
+    if (header('profile-title') != null || status == 200)
+      meta['title'] = cleanTitle(header('profile-title'));
+    if (header('announce') != null || status == 200)
+      meta['announcement'] = cleanTitle(
+        header('announce') ?? header('profile-notice'),
+      );
+    final suggested = int.tryParse(header('profile-update-interval') ?? '');
+    meta['hours'] =
+        opts['hours'] ??
+        (suggested != null && suggested > 0 ? suggested.clamp(1, 8760) : 6);
+    if (status == 200) {
+      meta['etag'] = header('etag');
+      final (items, skipped) = await parseIsolated(body);
+      if (skipped != 0 || items.isEmpty) bad();
+      final before = (state['profiles'] as List)
+          .where((p) => p['owners'].contains(oldId))
+          .map((p) => p['id'])
+          .toSet();
+      final after = items.map((p) => p['id']).toSet();
+      meta['added'] = after.difference(before).length;
+      meta['removed'] = before.difference(after).length;
+      merge(state, items, feed: id);
+      if (oldId != id) merge(state, [], feed: oldId);
+    } else {
+      meta['added'] = 0;
+      meta['removed'] = 0;
+    }
+    final pos = feeds.indexWhere((f) => f['id'] == oldId);
+    if (pos < 0) {
+      feeds.add(meta);
+    } else {
+      feeds[pos] = meta;
+    }
   } finally {
     client.close(force: true);
   }
@@ -485,6 +607,7 @@ J? nextFeed(List feeds, int now) {
           .cast<J>()
           .where(
             (f) =>
+                f['enabled'] != false &&
                 (f['hours'] ?? 6) > 0 &&
                 now >= (f['retry'] ?? 0) &&
                 now - f['last'] >= (f['hours'] ?? 6) * 3600000,
@@ -494,13 +617,15 @@ J? nextFeed(List feeds, int now) {
   return due.firstOrNull;
 }
 
-Future<void> scheduled(J state, J f) async {
+Future<bool> scheduled(J state, J f, {SecurityContext? context}) async {
   try {
-    await refresh(state, f['url']);
+    await refresh(state, f['url'], context: context);
+    return true;
   } catch (_) {
     final count = ((f['failures'] ?? 0) as int).clamp(0, 5);
     f['failures'] = count + 1;
     f['retry'] = DateTime.now().millisecondsSinceEpoch + 60000 * (1 << count);
+    return false;
   }
 }
 

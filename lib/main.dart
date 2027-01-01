@@ -529,7 +529,7 @@ class _AppState extends State<App> {
     }
   }
 
-  Future<void> transfer(bool restore) async {
+  Future<void> transfer(bool restore, {bool withFeeds = false}) async {
     final input = restore
         ? (await Clipboard.getData('text/plain'))?.text?.trim()
         : null;
@@ -541,9 +541,16 @@ class _AppState extends State<App> {
     if (password == null) return;
     if (password.length < 12) bad();
     if (restore) {
-      final records = await Isolate.run(() => importProfiles(input!, password));
-      merge(s, records);
-      notice(t('سرورها ادغام شدند', 'Profiles merged'));
+      final restored = await Isolate.run(() => readBackup(input!, password));
+      restored.apply(s);
+      notice(
+        restored.feeds.isEmpty
+            ? t('سرورها ادغام شدند', 'Profiles merged')
+            : t(
+                'پشتیبان ادغام شد. به‌روزرسانی خودکار اشتراک‌های جدید خاموش است.',
+                'Backup merged. New subscriptions have automatic refresh disabled.',
+              ),
+      );
     } else {
       final confirmation = await prompt(
         t('تکرار رمز', 'Repeat password'),
@@ -551,7 +558,10 @@ class _AppState extends State<App> {
       );
       if (confirmation != password) bad();
       final records = list;
-      final data = await Isolate.run(() => exportProfiles(records, password));
+      final feeds = withFeeds ? s['feeds'] as List : const [];
+      final data = await Isolate.run(
+        () => exportProfiles(records, password, feeds: feeds),
+      );
       await Clipboard.setData(ClipboardData(text: data));
       notice(
         t(
@@ -647,6 +657,17 @@ class _AppState extends State<App> {
     up = down = rate = 0;
     usage.reset();
     final ov = selected!['out']['type'] == 'openvpn';
+    if (!ov &&
+        s['via'] != null &&
+        (!list.any((v) => v['id'] == s['via']) || s['via'] == s['selected'])) {
+      notice(
+        t(
+          'سرور واسط حذف شده یا با مقصد یکسان است. آن را از تنظیمات تغییر دهید.',
+          'Your first hop is missing or matches the destination. Update it in Settings.',
+        ),
+      );
+      return;
+    }
     final apps = AppRoutes.fromState(s, android: android, windows: windows);
     if (apps.enabled && android) {
       try {
@@ -2264,7 +2285,9 @@ class _AppState extends State<App> {
                 ),
                 subtitle: Text(
                   list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
-                      t('خاموش', 'Disabled'),
+                      (s['via'] == null
+                          ? t('خاموش', 'Disabled')
+                          : t('واسط در دسترس نیست', 'First hop unavailable')),
                 ),
                 onTap: online
                     ? null
@@ -2348,11 +2371,26 @@ class _AppState extends State<App> {
           [
             ListTile(
               leading: const Icon(Icons.copy),
-              title: Text(
-                t('کپی پشتیبان در کلیپ‌بورد', 'Copy backup to clipboard'),
-              ),
+              title: Text(t('کپی پشتیبان سرورها', 'Copy profiles backup')),
               onTap: list.isEmpty ? null : () => act(() => transfer(false)),
             ),
+            if (s['feeds'].isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.rss_feed),
+                title: Text(
+                  t(
+                    'کپی سرورها همراه اشتراک‌ها',
+                    'Copy profiles and subscriptions',
+                  ),
+                ),
+                subtitle: Text(
+                  t(
+                    'شامل لینک‌های خصوصی و گروه‌ها، با رمز پشتیبان',
+                    'Includes private URLs and groups, encrypted with your password',
+                  ),
+                ),
+                onTap: () => act(() => transfer(false, withFeeds: true)),
+              ),
             ListTile(
               leading: const Icon(Icons.restore),
               title: Text(t('ادغام از کلیپ‌بورد', 'Merge from clipboard')),

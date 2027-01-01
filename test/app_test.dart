@@ -372,4 +372,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  test(
+    'encrypted subscription backup restores cached owners offline and leaves existing settings alone',
+    () async {
+      const url = 'https://sub.example.test/private_token';
+      final id = hash(url);
+      final original = await vault.load();
+      original['feeds'].add(<String, dynamic>{
+        'id': id,
+        'url': url,
+        'name': 'Provider',
+        'hours': 12,
+        'enabled': true,
+        'last': 5000,
+      });
+      merge(original, parse(link1).$1, feed: id);
+      merge(original, parse('socks://other.test:8080').$1);
+      const key = 'backup-fixture-password';
+      final data = await exportProfiles(
+        original['profiles'],
+        key,
+        feeds: original['feeds'],
+      );
+      expect(data, startsWith('IPX2.'));
+      expect(data, isNot(contains('private_token')));
+      final restored = await readBackup(data, key);
+      final target = await vault.load();
+      restored.apply(target);
+      expect(target['feeds'].single['url'], url);
+      expect(target['feeds'].single['enabled'], false);
+      expect(target['profiles'].first['owners'], [id]);
+      expect(target['profiles'].last['owners'], ['local']);
+      expect(target['selected'], isNotNull);
+      target['feeds'].single['name'] = 'Do not overwrite';
+      restored.apply(target);
+      expect(target['feeds'].single['name'], 'Do not overwrite');
+      expect(target['profiles'].length, 2);
+      expect(target['profiles'].first['owners'], [id]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }

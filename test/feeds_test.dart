@@ -106,4 +106,55 @@ void main() {
     },
     skip: lab == null,
   );
+  test(
+    'trusted mirror keeps one owner and endpoint-specific validators',
+    () async {
+      final tls = SecurityContext()
+        ..useCertificateChain('$lab/cert.pem')
+        ..usePrivateKey('$lab/key.pem');
+      final trust = SecurityContext()..setTrustedCertificates('$lab/cert.pem');
+      final srv = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        tls,
+      );
+      addTearDown(() => srv.close(force: true));
+      final origin = 'https://127.0.0.1:${srv.port}';
+      final state = <String, dynamic>{'profiles': [], 'feeds': []};
+      var phase = 0;
+      srv.listen((q) async {
+        final r = q.response;
+        if (q.uri.path == '/primary') {
+          expect(q.headers.value('if-none-match'), isNull);
+          if (phase == 0) {
+            r.statusCode = 503;
+          } else {
+            r.write('socks5://fresh.test:8443');
+          }
+        } else {
+          r.headers.set('etag', '"private"');
+          r.write('socks5://backup.test:443');
+        }
+        await r.close();
+      });
+      await refresh(
+        state,
+        '$origin/primary',
+        settings: {'mirrors': '$origin/mirror'},
+        context: trust,
+      );
+      final id = hash('$origin/primary');
+      expect(state['feeds'].single['usedMirror'], true);
+      expect(state['profiles'].single['owners'], [id]);
+      phase = 1;
+      await refresh(state, '$origin/primary', context: trust);
+      expect(state['feeds'].single['usedMirror'], false);
+      expect(state['profiles'].single['out']['server'], 'fresh.test');
+      expect(
+        () => mirrorLinks(origin, 'http://other.test'),
+        throwsFormatException,
+      );
+    },
+    skip: lab == null,
+  );
 }

@@ -479,9 +479,51 @@ Map<String, int> parseUsage(String? header) {
 Future<(List<J>, int)> parseIsolated(String body) =>
     Isolate.run(() => parse(body));
 
+List<String> mirrorLinks(String primary, String raw) {
+  final urls = <String>{};
+  for (final v in const LineSplitter().convert(raw)) {
+    if (v.trim().isEmpty) continue;
+    final url = feedAddress(v).$1;
+    if (url != primary) urls.add(url);
+  }
+  if (urls.length > 3) bad();
+  return urls.toList();
+}
+
 Future<void> refresh(
   J state,
   String input, {
+  J? settings,
+  SecurityContext? context,
+}) async {
+  final primary = feedAddress(input).$1;
+  final old = (state['feeds'] as List)
+      .where((f) => f['id'] == hash(primary))
+      .firstOrNull;
+  final urls = [
+    primary,
+    ...mirrorLinks(primary, settings?['mirrors'] ?? old?['mirrors'] ?? ''),
+  ];
+  for (final source in urls) {
+    try {
+      await _fetchSource(
+        state,
+        input,
+        source: source,
+        settings: settings,
+        context: context,
+      );
+      return;
+    } catch (_) {
+      if (source == urls.last) rethrow;
+    }
+  }
+}
+
+Future<void> _fetchSource(
+  J state,
+  String input, {
+  required String source,
   J? settings,
   SecurityContext? context,
 }) async {
@@ -497,15 +539,19 @@ Future<void> refresh(
   if (agent.length > 180 || agent.contains(RegExp(r'[^\x20-\x7e]'))) bad();
   final client = HttpClient(context: context)
     ..connectionTimeout = const Duration(seconds: 8)
-    ..userAgent = agent.isEmpty ? 'IranProxy/1.2.0' : agent;
+    ..userAgent = agent.isEmpty ? 'IranProxy/1.3.0' : agent;
   try {
     final (body, headers, status) = await (() async {
-      var uri = Uri.parse(url);
+      var uri = Uri.parse(source);
+      final conditional =
+          oldId == id &&
+          previous != null &&
+          opts['etag'] != null &&
+          (opts['etagOrigin'] ?? id) == hash(source);
       for (int n = 0; n <= 2; n++) {
         final req = await client.getUrl(uri);
         req.followRedirects = false;
-        if (oldId == id && opts['etag'] != null)
-          req.headers.set('If-None-Match', opts['etag']);
+        if (conditional) req.headers.set('If-None-Match', opts['etag']);
         final res = await req.close();
         if (res.isRedirect) {
           final next = uri.resolve(res.headers.value('location') ?? bad());
@@ -516,8 +562,7 @@ Future<void> refresh(
           uri = next;
           continue;
         }
-        if (res.statusCode != 200 &&
-            !(res.statusCode == 304 && previous != null && oldId == id))
+        if (res.statusCode != 200 && !(res.statusCode == 304 && conditional))
           bad();
         final bytes = <int>[];
         await for (final chunk in res) {
@@ -532,6 +577,8 @@ Future<void> refresh(
         <String, dynamic>{
             ...opts,
             'url': url,
+            'usedMirror': source != url,
+            'etagOrigin': hash(source),
             'id': id,
             'last': DateTime.now().millisecondsSinceEpoch,
             'enabled': opts['enabled'] ?? true,

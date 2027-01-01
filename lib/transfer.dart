@@ -42,6 +42,7 @@ Future<String> exportProfiles(
               {
                 for (final key in [
                   'url',
+                  'mirrors',
                   'name',
                   'filter',
                   'hours',
@@ -132,6 +133,7 @@ Future<Backup> readBackup(String input, String password) async {
     feeds.add({
       'id': id,
       'url': url,
+      'mirrors': mirrorLinks(url, g['mirrors'] ?? '').join('\n'),
       'name': cleanTitle(g['name']),
       'title': cleanTitle(g['title']),
       'filter': text(g['filter']),

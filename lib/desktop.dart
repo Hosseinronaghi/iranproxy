@@ -170,7 +170,7 @@ extension _WindowsPage on _AppState {
                     const Divider(color: Colors.white12),
                     const SizedBox(height: 16),
                     Text(
-                      'Windows  ·  ${widget.lite ? 'Lite' : 'Full'}  ·  1.2.0+16',
+                      'Windows  ·  ${widget.lite ? 'Lite' : 'Full'}  ·  1.3.0+17',
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.center,
                       style: const TextStyle(

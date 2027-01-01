@@ -15,7 +15,7 @@ def configure(folder):
         }
     }
     buildTypes {''')
-    s=s.replace('signingConfig = signingConfigs.getByName("debug")','''signingConfig = signingConfigs.findByName("production") ?: signingConfigs.getByName("debug")
+    s=s.replace('signingConfig = signingConfigs.getByName("debug")','''signingConfig = signingConfigs.findByName("production")
             isShrinkResources = true
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")''')

@@ -1730,6 +1730,7 @@ class _AppState extends State<App> {
     final fields = <String, String>{
       'name': previous?['name'] ?? label,
       'url': url,
+      'mirrors': previous?['mirrors'] ?? '',
       'agent': previous?['agent'] ?? '',
       'filter': previous?['filter'] ?? '',
     };
@@ -1787,6 +1788,27 @@ class _AppState extends State<App> {
                               ),
                       ),
                     ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.sync_alt),
+                    label: Text(
+                      t(
+                        'نشانی‌های جایگزین · ${const LineSplitter().convert(fields['mirrors']!).length}',
+                        'Mirrors · ${const LineSplitter().convert(fields['mirrors']!).length}',
+                      ),
+                    ),
+                    onPressed: () async {
+                      final links = await prompt(
+                        t(
+                          'حداکثر ۳ لینک HTTPS، هر کدام در یک خط',
+                          'Up to 3 HTTPS URLs, one per line',
+                        ),
+                        initial: fields['mirrors']!,
+                        lines: 4,
+                      );
+                      if (links != null && c.mounted)
+                        update(() => fields['mirrors'] = links.trim());
+                    },
+                  ),
                   DropdownButtonFormField<int>(
                     initialValue: hours ?? -1,
                     isExpanded: true,
@@ -1832,7 +1854,10 @@ class _AppState extends State<App> {
             FilledButton(
               onPressed: () {
                 try {
-                  feedAddress(fields['url']!);
+                  fields['mirrors'] = mirrorLinks(
+                    feedAddress(fields['url']!).$1,
+                    fields['mirrors']!,
+                  ).join('\n');
                   Navigator.pop(c, true);
                 } catch (_) {
                   update(
@@ -2085,6 +2110,13 @@ class _AppState extends State<App> {
                   f['announcement'],
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            if (f['usedMirror'] == true)
+              Text(
+                t(
+                  'آخرین دریافت از نشانی جایگزین',
+                  'Last refresh used a mirror',
                 ),
               ),
             if (f['retry'] != null)
@@ -2478,11 +2510,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.2.0+16',
+            applicationVersion: '1.3.0+17',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.2.0+16')),
+        const Center(child: Text('IranProxy  ·  1.3.0+17')),
       ],
     );
   }

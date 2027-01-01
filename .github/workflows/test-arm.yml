@@ -58,12 +58,14 @@ jobs:
           for prefix in /system ''; do
             debugfs -R "dump $prefix/bin/linker64 root/system/bin/linker64" "$file"
             test -s root/system/bin/linker64 || continue
-            debugfs -R "rdump $prefix/lib64 root/system" "$file" >/dev/null 2>&1
+            for lib in libc.so libdl.so liblog.so libm.so libc++.so libstdc++.so libbase.so libutils.so libcutils.so libprocinfo.so libc_malloc_debug.so; do
+              debugfs -R "dump $prefix/lib64/$lib root/system/lib64/$lib" "$file"
+            done
             break
           done
           chmod 755 root/system/bin/linker64
           ls -l root/system/lib64/{liblog,libdl,libc}.so
-          sudo apt-get -qq update
+          sudo apt-get -qq update || true
           sudo apt-get -qq install -y qemu-user >/dev/null
       - name: Verify the ARM64 executable performs password authentication and forwards HTTPS
         run: |

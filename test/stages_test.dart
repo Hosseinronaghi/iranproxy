@@ -81,4 +81,32 @@ void main() {
       throwsFormatException,
     );
   });
+  test(
+    'TCP results sort last for unsupported or unreachable servers and cancellation is bounded',
+    () async {
+      final items = <Map<String, dynamic>>[
+        {'ms': -1, 'name': 'B'},
+        {'name': 'A'},
+        {'ms': 120, 'name': 'C', 'score': 130},
+        {'ms': 100, 'name': 'D', 'score': 170},
+      ];
+      items.sort((a, b) => compareServers(a, b, 'ms'));
+      expect(items.first['name'], 'D');
+      items.sort((a, b) => compareServers(a, b, 'score'));
+      expect(items.first['name'], 'C');
+      expect(items.last['name'], 'B');
+      var count = 0;
+      await probe(
+        List.generate(
+          120,
+          (_) => <String, dynamic>{
+            'out': {'type': 'tuic'},
+          },
+        ),
+        cancelled: () => count >= 5,
+        progress: (value) => count = value,
+      );
+      expect(count, 5);
+    },
+  );
 }

@@ -6,7 +6,14 @@ def prepare(root):
     source = main.read_text().replace('L"iranproxy"', 'L"IranProxy"')
     setup = """
   HANDLE singleton = CreateMutexW(nullptr, FALSE, L"Local\\\\IranProxyDesktop");
-  if (singleton == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
+  if (singleton == nullptr) return EXIT_FAILURE;
+  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND other = FindWindowW(L"IRANPROXY_WIN32_WINDOW", L"IranProxy");
+    if (other != nullptr) {
+      ShowWindow(other, SW_RESTORE);
+      SetForegroundWindow(other);
+    }
+    CloseHandle(singleton);
     return EXIT_SUCCESS;
   }
   // Non-inherited handle. The OS terminates child cores if the app crashes.
@@ -21,10 +28,39 @@ def prepare(root):
     }
   }
 """
+    native = folder / 'win32_window.cpp'
+    native.write_text(native.read_text().replace("FLUTTER_RUNNER_WIN32_WINDOW","IRANPROXY_WIN32_WINDOW"))
+    marker = '  window.SetQuitOnClose(true);'
+    assert marker in source
+    source = source.replace(marker, """
+  HWND frame = window.GetHandle();
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (GetMonitorInfoW(MonitorFromWindow(frame, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+    const RECT& area = mi.rcWork;
+    const int width = area.right - area.left;
+    const int height = area.bottom - area.top;
+    const int dpi = static_cast<int>(GetDpiForWindow(frame));
+    int w = MulDiv(1190, dpi, 96);
+    int h = MulDiv(800, dpi, 96);
+    if (w > width) w = width;
+    if (h > height) h = height;
+    SetWindowPos(frame, nullptr, area.left + (width - w) / 2,
+                 area.top + (height - h) / 2, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  window.SetQuitOnClose(true);""")
     main.write_text(source.replace('  ::CoInitializeEx', setup + '  ::CoInitializeEx'))
     runner = folder / 'flutter_window.cpp'
     source = runner.read_text()
     insert = """
+  if (message == WM_GETMINMAXINFO) {
+    auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+    const int dpi = static_cast<int>(GetDpiForWindow(hwnd));
+    info->ptMinTrackSize.x = MulDiv(720, dpi, 96);
+    info->ptMinTrackSize.y = MulDiv(480, dpi, 96);
+    return 0;
+  }
+  if (message == WM_SHOWWINDOW && wparam != 0) Tray(hwnd, NIM_DELETE);
   if (message == WM_SIZE && wparam == SIZE_MINIMIZED && Tray(hwnd, NIM_ADD)) {
     ShowWindow(hwnd, SW_HIDE);
     return 0;

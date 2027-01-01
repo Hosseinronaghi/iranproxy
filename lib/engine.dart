@@ -474,10 +474,25 @@ Future<int> ping(J p) async {
   }
 }
 
-Future<void> probe(List profiles) async {
+int compareServers(J a, J b, String key) {
+  int value(J p) =>
+      (p['ms'] ?? -1) > 0 ? (p[key] ?? p['ms']) as int : 0x7fffffff;
+  final byValue = key == 'name' ? 0 : value(a).compareTo(value(b));
+  if (byValue != 0) return byValue;
+  return (a['name'] as String).toLowerCase().compareTo(
+    (b['name'] as String).toLowerCase(),
+  );
+}
+
+Future<void> probe(
+  List profiles, {
+  bool Function()? cancelled,
+  void Function(int)? progress,
+}) async {
   final queue = profiles.iterator;
+  int done = 0;
   Future<void> worker() async {
-    while (queue.moveNext()) {
+    while (cancelled?.call() != true && queue.moveNext()) {
       final p = queue.current;
       final samples = <int>[];
       if (![
@@ -487,9 +502,13 @@ Future<void> probe(List profiles) async {
         'wireguard',
         'openvpn',
       ].contains(p['out']['type'])) {
-        for (int n = 0; n < 3; n++) samples.add(await ping(p));
+        for (int n = 0; n < 3; n++) {
+          samples.add(await ping(p));
+          if (cancelled?.call() == true) return;
+        }
       }
       recordProbes(p, samples);
+      progress?.call(++done);
     }
   }
 

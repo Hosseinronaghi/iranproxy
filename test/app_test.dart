@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:iranproxy/transfer.dart';
 import 'package:iranproxy/engine.dart';
 import 'dart:ffi' show DynamicLibrary;
@@ -288,4 +289,87 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'Windows workspace collapses its rail and handles keyboard navigation and search',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1160, 750);
+      addTearDown(tester.view.reset);
+      final state = await vault.load();
+      state['lang'] = 'en';
+      merge(state, parse('$link1\nsocks5://example.test:1080#Other').$1);
+      await tester.pumpWidget(
+        App(vault, state, platform: TargetPlatform.windows),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('windows-overview')), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      Future<void> ctrl(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await ctrl(LogicalKeyboardKey.keyF);
+      expect(find.text('Protocol'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode?.hasFocus,
+        true,
+      );
+      await tester.enterText(find.byType(TextFormField), 'no-such-profile');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other'), findsOneWidget);
+      await tester.tap(find.text('Other'));
+      await tester.pumpAndSettle();
+      expect(state['selected'], state['profiles'].last['id']);
+      tester.view.physicalSize = const Size(700, 442);
+      await tester.pumpAndSettle();
+      expect(find.text('IranProxy'), findsNothing);
+      for (final key in [
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+        LogicalKeyboardKey.digit5,
+        LogicalKeyboardKey.digit1,
+      ]) {
+        await ctrl(key);
+        expect(tester.takeException(), isNull);
+      }
+      expect(find.byKey(const ValueKey('windows-overview')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'Farsi direct IP rule editor corrects invalid CIDR without losing the draft',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(370, 797);
+      addTearDown(tester.view.reset);
+      final s = await vault.load();
+      s['theme'] = 2;
+      await tester.pumpWidget(App(vault, s, platform: TargetPlatform.android));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مسیریابی').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('نشانی IP و شبکه'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('نشانی IP و شبکه'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '192.0.2.1/24');
+      await tester.tap(find.text('ذخیره'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ابتدای شبکه'), findsOneWidget);
+      await tester.enterText(
+        find.byType(TextFormField),
+        '192.0.2.0/24،2001:db8::1',
+      );
+      await tester.tap(find.text('ذخیره'));
+      await tester.pumpAndSettle();
+      expect((await vault.load())['networks'], '192.0.2.0/24,2001:db8::1/128');
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

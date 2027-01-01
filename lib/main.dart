@@ -2,6 +2,7 @@ import 'session.dart';
 import 'sn.dart';
 import 'ssh.dart';
 import 'dashboard.dart';
+import 'style.dart';
 import 'ovpn.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:flutter/foundation.dart'
@@ -25,6 +26,7 @@ import 'profiles.dart';
 import 'engine.dart';
 
 part 'bypass.dart';
+part 'desktop.dart';
 
 Future<bool> windowsLite(Directory root) async {
   final marker = File('${root.path}/data/edition.txt');
@@ -149,6 +151,15 @@ class _AppState extends State<App> {
   );
   int page = 0, up = 0, down = 0, rate = 0, ticks = 0;
   String query = '';
+  final searchNode = FocusNode();
+  void openSearch() {
+    if (locked || busy) return;
+    go(1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && page == 1 && !locked) searchNode.requestFocus();
+    });
+  }
+
   bool busy = false, stars = false, polling = false;
   late final Timer timer;
   late final AppLifecycleListener listener;
@@ -179,6 +190,7 @@ class _AppState extends State<App> {
   void dispose() {
     engine.closeBridges();
     engine.ovpn.dispose();
+    searchNode.dispose();
     timer.cancel();
     listener.dispose();
     super.dispose();
@@ -721,42 +733,6 @@ class _AppState extends State<App> {
       Icons.call_split_rounded,
       Icons.tune,
     ];
-    ThemeData theme(Brightness b) {
-      final dark = b == Brightness.dark;
-      return ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Vazirmatn',
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xff007e71),
-          brightness: b,
-        ),
-        scaffoldBackgroundColor: dark
-            ? const Color(0xff0c141c)
-            : const Color(0xfff0f4f7),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          color: dark ? const Color(0xff18232c) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          elevation: 0,
-          height: 70,
-          backgroundColor: dark ? const Color(0xff131d27) : Colors.white,
-        ),
-        inputDecorationTheme: InputDecorationThemeData(
-          filled: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-        ),
-        appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent),
-      );
-    }
-
     return MaterialApp(
       navigatorKey: nav,
       scaffoldMessengerKey: notices,
@@ -766,8 +742,8 @@ class _AppState extends State<App> {
       supportedLocales: const [Locale('fa'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       themeMode: ThemeMode.values[s['theme']],
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
+      theme: iranTheme(Brightness.light, desktop: windows),
+      darkTheme: iranTheme(Brightness.dark, desktop: windows),
       builder: (context, child) => Stack(
         fit: StackFit.expand,
         children: [
@@ -796,7 +772,9 @@ class _AppState extends State<App> {
       ),
       home: LayoutBuilder(
         builder: (c, box) {
-          final wide = box.maxWidth >= 800;
+          if (windows && box.maxWidth >= 580)
+            return desktop(c, box, labels, icons);
+          final wide = box.maxWidth >= 800 && box.maxHeight >= 520;
           return Scaffold(
             appBar: AppBar(
               leading: Center(
@@ -815,46 +793,7 @@ class _AppState extends State<App> {
                 'IranProxy',
                 style: TextStyle(fontWeight: FontWeight.w800),
               ),
-              actions: [
-                if (!online)
-                  PopupMenuButton<String>(
-                    enabled: !busy,
-                    tooltip: t('افزودن', 'Add'),
-                    icon: const Icon(Icons.add_circle_outline),
-                    onSelected: (k) => act(() => import(k)),
-                    itemBuilder: (_) =>
-                        {
-                              'form': t('ساخت سرور', 'New profile'),
-                              if (Platform.isAndroid || Platform.isMacOS)
-                                'scan': t('اسکن با دوربین', 'Scan QR'),
-                              'manual': t('ورود دستی', 'Enter links'),
-                              'paste': t('از کلیپ‌بورد', 'Clipboard'),
-                              'file': t(
-                                'فایل، از جمله ‎.ovpn',
-                                'File or .ovpn',
-                              ),
-                              'qr': t('تصویر QR', 'QR image'),
-                              'feed': t('اشتراک', 'Subscription'),
-                            }.entries
-                            .map(
-                              (e) => PopupMenuItem(
-                                value: e.key,
-                                child: Text(e.value),
-                              ),
-                            )
-                            .toList(),
-                  ),
-                IconButton(
-                  tooltip: t('زبان', 'Language'),
-                  onPressed: busy
-                      ? null
-                      : () => act(() {
-                          s['lang'] = fa ? 'en' : 'fa';
-                        }),
-                  icon: const Icon(Icons.language),
-                ),
-                const SizedBox(width: 10),
-              ],
+              actions: headerActions(),
             ),
             body: SafeArea(
               child: Row(
@@ -881,17 +820,11 @@ class _AppState extends State<App> {
                         child: Column(
                           children: [
                             if (busy && ModalRoute.of(c)?.isCurrent == true)
-                              const LinearProgressIndicator(),
+                              progress(),
                             Expanded(
                               child: IgnorePointer(
                                 ignoring: busy,
-                                child: switch (page) {
-                                  0 => home(c),
-                                  1 => servers(),
-                                  2 => feeds(),
-                                  3 => bypass(c),
-                                  _ => settings(),
-                                },
+                                child: pageView(c),
                               ),
                             ),
                           ],
@@ -921,6 +854,45 @@ class _AppState extends State<App> {
     );
   }
 
+  Widget pageView(BuildContext c) => switch (page) {
+    0 => home(c),
+    1 => servers(),
+    2 => feeds(),
+    3 => bypass(c),
+    _ => settings(),
+  };
+  List<Widget> headerActions() => [
+    if (!online)
+      PopupMenuButton<String>(
+        enabled: !busy,
+        tooltip: t('افزودن', 'Add'),
+        icon: const Icon(Icons.add_circle_outline),
+        onSelected: (k) => act(() => import(k)),
+        itemBuilder: (_) =>
+            {
+                  'form': t('ساخت سرور', 'New profile'),
+                  if (android || Platform.isMacOS)
+                    'scan': t('اسکن با دوربین', 'Scan QR'),
+                  'manual': t('ورود دستی', 'Enter links'),
+                  'paste': t('از کلیپ‌بورد', 'Clipboard'),
+                  'file': t('فایل، از جمله ‎.ovpn', 'File or .ovpn'),
+                  'qr': t('تصویر QR', 'QR image'),
+                  'feed': t('اشتراک', 'Subscription'),
+                }.entries
+                .map((e) => PopupMenuItem(value: e.key, child: Text(e.value)))
+                .toList(),
+      ),
+    IconButton(
+      tooltip: t('زبان', 'Language'),
+      onPressed: busy
+          ? null
+          : () => act(() {
+              s['lang'] = fa ? 'en' : 'fa';
+            }),
+      icon: const Icon(Icons.language),
+    ),
+    const SizedBox(width: 10),
+  ];
   Widget section(String title) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 10),
     child: Text(
@@ -932,12 +904,12 @@ class _AppState extends State<App> {
     final colors = Theme.of(c).colorScheme;
     final p = selected;
     final ov = p?['out']['type'] == 'openvpn';
-    final external = ov && !Platform.isAndroid;
+    final external = ov && !android;
     final auto = s['pool'] == true && !ov;
     final x = s['xray'] == true && !ov && p?['out']['type'] != 'ssh';
     final mode = ov
         ? 'OpenVPN · ${p?['out']['protocol']}'
-        : Platform.isAndroid
+        : android
         ? 'Android VPN'
         : x
         ? 'SOCKS5 · 127.0.0.1:2080'
@@ -970,8 +942,8 @@ class _AppState extends State<App> {
         gradient: RadialGradient(
           radius: 1.05,
           colors: online
-              ? const [Color(0xff126f62), Color(0xff09242c)]
-              : const [Color(0xff244762), Color(0xff0b1929)],
+              ? const [Color(0xff107c6c), Color(0xff07292c)]
+              : const [Color(0xff24565b), Color(0xff09272e)],
         ),
       ),
       child: Stack(
@@ -1016,7 +988,7 @@ class _AppState extends State<App> {
                   button: true,
                   child: Material(
                     elevation: 0,
-                    color: online ? const Color(0xffadffdb) : Colors.white,
+                    color: online ? mint : lime,
                     shape: const CircleBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -1128,7 +1100,7 @@ class _AppState extends State<App> {
                   ),
               ],
             ),
-            if (x && !Platform.isAndroid)
+            if (x && !android)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Text(
@@ -1212,7 +1184,19 @@ class _AppState extends State<App> {
       builder: (_, box) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 22),
         children: [
-          if (box.maxWidth >= 740)
+          if (windows && box.maxWidth >= 460) ...[
+            windowsHome(
+              c,
+              box.maxWidth,
+              action,
+              status,
+              mode,
+              duration,
+              data,
+              auto,
+              external,
+            ),
+          ] else if (box.maxWidth >= 740)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1227,6 +1211,16 @@ class _AppState extends State<App> {
             details,
           ],
           const SizedBox(height: 14),
+          if (!windows && (routingMode != AppMode.all || hasDirectRules(s)))
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.call_split_rounded),
+                title: Text(t('مسیریابی', 'Bypass')),
+                subtitle: Text(routeSummary),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => go(3),
+              ),
+            ),
           if (ov)
             Text(
               external
@@ -1240,7 +1234,7 @@ class _AppState extends State<App> {
                     ),
               textAlign: TextAlign.center,
             ),
-          if (!online && p == null)
+          if (!online && p == null && !windows)
             Wrap(
               alignment: WrapAlignment.center,
               children: [
@@ -1309,6 +1303,93 @@ class _AppState extends State<App> {
     );
   }
 
+  Future<void> selectServer(J v) => act(() {
+    if (online) return;
+    if (v['id'] == s['via']) {
+      notice(
+        t(
+          'این سرور، واسط فعلی است. ابتدا واسط را از تنظیمات تغییر دهید.',
+          'This is your first hop. Change it in Settings first.',
+        ),
+      );
+      return;
+    }
+    s['pool'] = false;
+    s['selected'] = v['id'];
+    page = 0;
+  });
+  bool testing = false, stopTests = false;
+  int tested = 0, totalTests = 0;
+  Widget progress() {
+    if (!testing) return const LinearProgressIndicator(minHeight: 2);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          Text(
+            number('$tested / $totalTests'),
+            textDirection: TextDirection.ltr,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: LinearProgressIndicator(
+              value: totalTests > 0 ? tested / totalTests : null,
+            ),
+          ),
+          TextButton(
+            onPressed: stopTests
+                ? null
+                : () => setState(() => stopTests = true),
+            child: Text(
+              stopTests
+                  ? t('در حال توقف', 'Stopping')
+                  : t('لغو تست', 'Cancel test'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> measure(List filtered, {bool best = false}) async {
+    setState(() {
+      testing = true;
+      stopTests = false;
+      tested = 0;
+      totalTests = filtered.length;
+    });
+    try {
+      await probe(
+        filtered,
+        cancelled: () => stopTests || !mounted,
+        progress: (value) {
+          if (mounted && (value % 8 == 0 || value == totalTests))
+            setState(() => tested = value);
+        },
+      );
+      if (!mounted || stopTests || !best) return;
+      final ok =
+          filtered.where((p) => p['ms'] > 0 && p['id'] != s['via']).toList()
+            ..sort((a, b) => a['score'].compareTo(b['score']));
+      if (ok.isEmpty) {
+        notice(
+          t(
+            'سرور قابل استفاده‌ای در تست TCP پیدا نشد.',
+            'No eligible server passed the TCP test.',
+          ),
+        );
+        return;
+      }
+      s['pool'] = false;
+      s['selected'] = ok.first['id'];
+      page = 0;
+    } finally {
+      if (mounted) setState(() => testing = false);
+    }
+  }
+
+  int searchVersion = 0;
+  String ordering = 'default';
   Widget servers() {
     final filtered = list
         .where(
@@ -1323,6 +1404,9 @@ class _AppState extends State<App> {
               ].join(' ').toLowerCase().contains(query.toLowerCase()),
         )
         .toList();
+    if (ordering != 'default')
+      filtered.sort((a, b) => compareServers(a, b, ordering));
+    final desktopTable = windows && MediaQuery.sizeOf(ui).width >= 830;
     return Column(
       children: [
         if (s['feeds'].isNotEmpty)
@@ -1351,6 +1435,8 @@ class _AppState extends State<App> {
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextFormField(
+            key: ValueKey(searchVersion),
+            focusNode: searchNode,
             initialValue: query,
             onChanged: (v) => setState(() => query = v),
             decoration: InputDecoration(
@@ -1360,6 +1446,7 @@ class _AppState extends State<App> {
                 'Name, folder, protocol',
               ),
               suffixIcon: IconButton(
+                tooltip: t('فقط ستاره‌دارها', 'Favorites only'),
                 onPressed: () => setState(() => stars = !stars),
                 icon: Icon(stars ? Icons.star : Icons.star_border),
               ),
@@ -1367,8 +1454,30 @@ class _AppState extends State<App> {
           ),
         ),
         Wrap(
-          spacing: 12,
+          spacing: 2,
           children: [
+            PopupMenuButton<String>(
+              icon: Icon(
+                ordering == 'default'
+                    ? Icons.sort_rounded
+                    : Icons.sort_by_alpha,
+                color: ordering == 'default'
+                    ? null
+                    : Theme.of(ui).colorScheme.primary,
+              ),
+              tooltip: t('ترتیب سرورها', 'Sort servers'),
+              initialValue: ordering,
+              onSelected: (v) => setState(() => ordering = v),
+              itemBuilder: (_) => [
+                for (final pair in {
+                  'default': t('ترتیب ورود', 'Import order'),
+                  'name': t('نام', 'Name'),
+                  'ms': t('کمترین تأخیر', 'Latency'),
+                  'score': t('پایداری و سرعت', 'Reliability and speed'),
+                }.entries)
+                  PopupMenuItem(value: pair.key, child: Text(pair.value)),
+              ],
+            ),
             if (!online && filtered.isNotEmpty)
               PopupMenuButton<String>(
                 icon: const Icon(Icons.playlist_add_check),
@@ -1409,33 +1518,58 @@ class _AppState extends State<App> {
             TextButton.icon(
               onPressed: filtered.isEmpty
                   ? null
-                  : () => act(() => probe(filtered)),
+                  : () => act(() => measure(filtered)),
               icon: const Icon(Icons.speed),
               label: Text(t('تست TCP', 'TCP test')),
             ),
             TextButton(
               onPressed: online || filtered.isEmpty
                   ? null
-                  : () => act(() async {
-                      await probe(filtered);
-                      final ok = filtered.where((p) => p['ms'] > 0).toList()
-                        ..sort((a, b) => a['score'].compareTo(b['score']));
-                      if (ok.isEmpty) bad();
-                      s['pool'] = false;
-                      s['selected'] = ok.first['id'];
-                      page = 0;
-                    }),
+                  : () => act(() => measure(filtered, best: true)),
               child: Text(t('بهترین TCP', 'Best TCP')),
             ),
           ],
         ),
+        if (desktopTable && filtered.isNotEmpty) serverRow(null),
         Expanded(
           child: filtered.isEmpty
               ? Center(
-                  child: Text(
-                    t(
-                      'برای افزودن سرور از دکمهٔ + استفاده کنید',
-                      'Use + to import servers',
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          list.isEmpty
+                              ? Icons.dns_outlined
+                              : Icons.search_off_rounded,
+                          size: 40,
+                          color: Theme.of(ui).colorScheme.primary,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          list.isEmpty
+                              ? t('هنوز سروری ندارید', 'No servers yet')
+                              : t('موردی پیدا نشد', 'No matching servers'),
+                        ),
+                        if (list.isNotEmpty)
+                          TextButton(
+                            onPressed: () => setState(() {
+                              query = '';
+                              stars = false;
+                              feedGroup = null;
+                              searchVersion++;
+                            }),
+                            child: Text(t('پاک کردن فیلترها', 'Clear filters')),
+                          )
+                        else if (!online)
+                          TextButton.icon(
+                            onPressed: () => act(() => import('paste')),
+                            icon: const Icon(Icons.content_paste),
+                            label: Text(
+                              t('افزودن از کلیپ‌بورد', 'Paste from clipboard'),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 )
@@ -1443,17 +1577,15 @@ class _AppState extends State<App> {
                   itemCount: filtered.length,
                   itemBuilder: (c, i) {
                     final p = filtered[i];
+                    if (desktopTable) return serverRow(p);
                     return Card(
+                      color: p['id'] == s['selected']
+                          ? Theme.of(c).colorScheme.primaryContainer
+                          : null,
                       margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
                       child: ListTile(
                         selected: p['id'] == s['selected'],
-                        onTap: online
-                            ? null
-                            : () => act(() {
-                                s['pool'] = false;
-                                s['selected'] = p['id'];
-                                page = 0;
-                              }),
+                        onTap: online ? null : () => selectServer(p),
                         leading: IconButton(
                           icon: Icon(
                             p['star'] ? Icons.star : Icons.star_border,
@@ -1479,30 +1611,7 @@ class _AppState extends State<App> {
                               p['ms'] > 0 ? '${number(p['ms'])} ms' : '—',
                           ].join(' · '),
                         ),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (k) => act(() => action(p, k)),
-                          itemBuilder: (_) =>
-                              {
-                                    'rename': t('نام', 'Rename'),
-                                    'group': t('پوشه', 'Folder'),
-                                    if (!online && p['out']['type'] == 'ssh')
-                                      'host': t('کلید میزبان', 'Host key'),
-                                    if (p['out']['type'] != 'openvpn')
-                                      'share': t('اشتراک‌گذاری', 'Share'),
-                                    if (!online &&
-                                        p['owners'].length == 1 &&
-                                        p['owners'].first == 'local')
-                                      'edit': t('ویرایش', 'Edit'),
-                                    if (!online) 'delete': t('حذف', 'Delete'),
-                                  }.entries
-                                  .map(
-                                    (e) => PopupMenuItem(
-                                      value: e.key,
-                                      child: Text(e.value),
-                                    ),
-                                  )
-                                  .toList(),
-                        ),
+                        trailing: profileMenu(p),
                       ),
                     );
                   },
@@ -1512,6 +1621,25 @@ class _AppState extends State<App> {
     );
   }
 
+  Widget profileMenu(J p) => PopupMenuButton<String>(
+    onSelected: (k) => act(() => action(p, k)),
+    itemBuilder: (_) =>
+        {
+              'rename': t('نام', 'Rename'),
+              'group': t('پوشه', 'Folder'),
+              if (!online && p['out']['type'] == 'ssh')
+                'host': t('کلید میزبان', 'Host key'),
+              if (p['out']['type'] != 'openvpn')
+                'share': t('اشتراک‌گذاری', 'Share'),
+              if (!online &&
+                  p['owners'].length == 1 &&
+                  p['owners'].first == 'local')
+                'edit': t('ویرایش', 'Edit'),
+              if (!online) 'delete': t('حذف', 'Delete'),
+            }.entries
+            .map((e) => PopupMenuItem(value: e.key, child: Text(e.value)))
+            .toList(),
+  );
   String? feedGroup;
   void showGroup(String id) {
     setState(() {
@@ -1689,7 +1817,7 @@ class _AppState extends State<App> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(14),
       children: [
-        section(t('اشتراک‌ها', 'Subscriptions')),
+        if (!windows) section(t('اشتراک‌ها', 'Subscriptions')),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -1742,7 +1870,22 @@ class _AppState extends State<App> {
               textAlign: TextAlign.center,
             ),
           ),
-        for (final f in s['feeds']) feedCard(f),
+        LayoutBuilder(
+          builder: (c, box) {
+            final width = box.maxWidth;
+            if (!windows || width < 750)
+              return Column(
+                children: [for (final f in s['feeds']) feedCard(f)],
+              );
+            return Wrap(
+              spacing: 16,
+              children: [
+                for (final f in s['feeds'])
+                  SizedBox(width: (width - 16) / 2, child: feedCard(f)),
+              ],
+            );
+          },
+        ),
       ],
     ),
   );
@@ -1832,7 +1975,25 @@ class _AppState extends State<App> {
                 minHeight: 7,
               ),
               const SizedBox(height: 6),
-              Text('${bytes(used)} / ${bytes(total)}'),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  '${bytes(used)} / ${bytes(total)}',
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+              if (used >= total)
+                Text(
+                  t('حجم اشتراک تمام شده', 'Quota exhausted'),
+                  style: TextStyle(color: Theme.of(ui).colorScheme.error),
+                )
+              else
+                Text(
+                  t(
+                    'باقی‌مانده  ‎${bytes(total - used)}',
+                    '${bytes(total - used)} remaining',
+                  ),
+                ),
             ] else if (u.containsKey('total'))
               Text('${bytes(used)} · ${t('نامحدود', 'Unlimited')}'),
             if (expiry != null)
@@ -1862,7 +2023,10 @@ class _AppState extends State<App> {
                 style: TextStyle(color: Theme.of(ui).colorScheme.error),
               ),
             Text(
-              t('آخرین دریافت  ${number(when)}', 'Last synced  $when'),
+              t(
+                'آخرین دریافت  \u2066${number(when)}\u2069',
+                'Last synced  $when',
+              ),
               style: Theme.of(ui).textTheme.bodySmall,
             ),
             if (f['added'] != null)
@@ -1900,219 +2064,270 @@ class _AppState extends State<App> {
                 s[key] = v;
               }),
       );
+  Widget settingGroup(IconData icon, String name, List<Widget> items) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+                  child: Row(
+                    children: [
+                      Icon(
+                        icon,
+                        size: 22,
+                        color: Theme.of(ui).colorScheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ...items,
+              ],
+            ),
+          ),
+        ),
+      );
   Widget settings() {
     final x = s['xray'] == true;
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        section(t('حریم خصوصی', 'Privacy')),
-        SwitchListTile(
-          title: Text(
-            t('قفل با تأیید هویت دستگاه', 'Device authentication lock'),
-          ),
-          value: s['lock'] == true,
-          onChanged: (v) => act(() async {
-            if (await identify()) s['lock'] = v;
-          }),
-        ),
-        if (s['lock'] == true)
-          ListTile(
-            leading: const Icon(Icons.lock),
-            title: Text(t('قفل کردن', 'Lock now')),
-            onTap: guard,
-          ),
-        if (Platform.isAndroid)
-          ListTile(
-            leading: const Icon(Icons.shield_outlined),
-            title: Text(t('تنظیمات VPN اندروید', 'Android VPN settings')),
-            subtitle: Text(
-              t(
-                'مسدود کردن اتصال بدون VPN در تنظیمات سیستم کنترل می‌شود.',
-                'Blocking connections without VPN is controlled by Android.',
-              ),
-            ),
-            onTap: () =>
-                act(() => Engine.channel.invokeMethod<void>('vpnSettings')),
-          ),
-        section(t('ظاهر', 'Appearance')),
-        SegmentedButton<int>(
-          segments: [
-            for (final entry in [
-              t('سیستم', 'System'),
-              t('روشن', 'Light'),
-              t('تیره', 'Dark'),
-            ].asMap().entries)
-              ButtonSegment(value: entry.key, label: Text(entry.value)),
-          ],
-          selected: {s['theme']},
-          onSelectionChanged: (v) => act(() {
-            s['theme'] = v.first;
-          }),
-        ),
-        section(t('هسته و مسیریابی', 'Core and routing')),
-        if (widget.lite)
-          ListTile(
-            title: Text(
-              Platform.isAndroid
-                  ? 'Lite · sing-box + OpenVPN'
-                  : 'Lite · sing-box + OpenVPN Connect',
-            ),
-          )
-        else
+        settingGroup(Icons.lock_outline, t('حریم خصوصی', 'Privacy'), [
           SwitchListTile(
-            title: const Text('Xray'),
-            subtitle: Text(
-              x
-                  ? t(
-                      'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
-                      'SOCKS5 with domain and LAN routing',
-                    )
-                  : 'sing-box',
+            title: Text(
+              t('قفل با تأیید هویت دستگاه', 'Device authentication lock'),
             ),
-            value: x,
-            onChanged: online
-                ? null
-                : (v) => act(() {
-                    if (v && !android && routingMode != AppMode.all) {
-                      notice(
-                        t(
-                          'ابتدا از مسیریابی، همهٔ برنامه‌ها را انتخاب کنید.',
-                          'Choose All apps in Bypass before enabling Xray.',
-                        ),
-                      );
-                      return;
-                    }
-                    s['xray'] = v;
-                    if (v) {
-                      s['mode'] = 'local';
-
-                      s.remove('via');
-                      for (final k in ['doh', 'pool']) {
-                        s[k] = false;
-                      }
-                    }
-                  }),
+            value: s['lock'] == true,
+            onChanged: (v) => act(() async {
+              if (await identify()) s['lock'] = v;
+            }),
           ),
-        if (!Platform.isAndroid)
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: s['mode'],
-            key: ValueKey(s['mode']),
-            items: [
-              for (final k in ['local', 'system', if (windows) 'tun'])
-                DropdownMenuItem(
-                  value: k,
-                  child: Text(
-                    {
-                      'local': t('پروکسی محلی', 'Local proxy'),
-                      'system': t('پروکسی سیستم', 'System proxy'),
-                      'tun': 'TUN · Administrator',
-                    }[k]!,
+          if (s['lock'] == true)
+            ListTile(
+              leading: const Icon(Icons.lock),
+              title: Text(t('قفل کردن', 'Lock now')),
+              onTap: guard,
+            ),
+          if (android)
+            ListTile(
+              leading: const Icon(Icons.shield_outlined),
+              title: Text(t('تنظیمات VPN اندروید', 'Android VPN settings')),
+              subtitle: Text(
+                t(
+                  'مسدود کردن اتصال بدون VPN در تنظیمات سیستم کنترل می‌شود.',
+                  'Blocking connections without VPN is controlled by Android.',
+                ),
+              ),
+              onTap: () =>
+                  act(() => Engine.channel.invokeMethod<void>('vpnSettings')),
+            ),
+        ]),
+        settingGroup(Icons.palette_outlined, t('ظاهر', 'Appearance'), [
+          SegmentedButton<int>(
+            segments: [
+              for (final entry in [
+                t('سیستم', 'System'),
+                t('روشن', 'Light'),
+                t('تیره', 'Dark'),
+              ].asMap().entries)
+                ButtonSegment(value: entry.key, label: Text(entry.value)),
+            ],
+            selected: {s['theme']},
+            onSelectionChanged: (v) => act(() {
+              s['theme'] = v.first;
+            }),
+          ),
+        ]),
+        settingGroup(
+          Icons.tune_rounded,
+          t('هسته و مسیریابی', 'Core and routing'),
+          [
+            if (widget.lite)
+              ListTile(
+                title: Text(
+                  android
+                      ? 'Lite · sing-box + OpenVPN'
+                      : 'Lite · sing-box + OpenVPN Connect',
+                ),
+              )
+            else
+              SwitchListTile(
+                title: const Text('Xray'),
+                subtitle: Text(
+                  x
+                      ? t(
+                          'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
+                          'SOCKS5 with domain and LAN routing',
+                        )
+                      : 'sing-box',
+                ),
+                value: x,
+                onChanged: online
+                    ? null
+                    : (v) => act(() {
+                        if (v && !android && routingMode != AppMode.all) {
+                          notice(
+                            t(
+                              'ابتدا از مسیریابی، همهٔ برنامه‌ها را انتخاب کنید.',
+                              'Choose All apps in Bypass before enabling Xray.',
+                            ),
+                          );
+                          return;
+                        }
+                        s['xray'] = v;
+                        if (v) {
+                          s['mode'] = 'local';
+
+                          s.remove('via');
+                          for (final k in ['doh', 'pool']) {
+                            s[k] = false;
+                          }
+                        }
+                      }),
+              ),
+            if (!android)
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: s['mode'],
+                key: ValueKey(s['mode']),
+                items: [
+                  for (final k in ['local', 'system', if (windows) 'tun'])
+                    DropdownMenuItem(
+                      value: k,
+                      child: Text(
+                        {
+                          'local': t('پروکسی محلی', 'Local proxy'),
+                          'system': t('پروکسی سیستم', 'System proxy'),
+                          'tun': 'TUN · Administrator',
+                        }[k]!,
+                      ),
+                    ),
+                ],
+                onChanged: online || x
+                    ? null
+                    : (v) => act(() {
+                        s['mode'] = v;
+                      }),
+              ),
+            if (!x)
+              ListTile(
+                title: Text(
+                  t(
+                    'سرور واسط · SSH / HTTP / SOCKS',
+                    'First hop · SSH / HTTP / SOCKS',
                   ),
                 ),
-            ],
-            onChanged: online || x
-                ? null
-                : (v) => act(() {
-                    s['mode'] = v;
-                  }),
-          ),
-        if (!x)
-          ListTile(
-            title: Text(
-              t(
-                'سرور واسط · SSH / HTTP / SOCKS',
-                'First hop · SSH / HTTP / SOCKS',
-              ),
-            ),
-            subtitle: Text(
-              list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
-                  t('خاموش', 'Disabled'),
-            ),
-            onTap: online
-                ? null
-                : () => act(() async {
-                    final choice = await showDialog<String>(
-                      context: ui,
-                      builder: (c) => SimpleDialog(
-                        title: Text(t('سرور واسط', 'First hop')),
-                        children: [
-                          SimpleDialogOption(
-                            onPressed: () => Navigator.pop(c, ''),
-                            child: Text(t('خاموش', 'Disabled')),
-                          ),
-                          for (final p in list.where(
-                            (p) =>
-                                p['id'] != s['selected'] &&
-                                ![
-                                  'wireguard',
-                                  'openvpn',
-                                ].contains(p['out']['type']),
-                          ))
-                            SimpleDialogOption(
-                              onPressed: () => Navigator.pop(c, p['id']),
-                              child: Text(p['name']),
-                            ),
-                        ],
-                      ),
-                    );
-                    if (choice == null) return;
-                    if (choice.isEmpty) {
-                      s.remove('via');
-                    } else {
-                      s['via'] = choice;
-                      s['pool'] = false;
-                    }
-                  }),
-          ),
-        toggle(
-          'pool',
-          'انتخاب خودکار از ۲ تا ۲۰ سرور ستاره‌دار با تست gstatic.com هر ۳ دقیقه',
-          'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
-          disable: x,
-        ),
-        ListTile(
-          leading: const Icon(Icons.call_split_rounded),
-          title: Text(t('مسیریابی و عبور مستقیم', 'Bypass and app routing')),
-          subtitle: Text(routeSummary),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => go(3),
-        ),
-        toggle(
-          'doh',
-          'رمزگذاری درخواست‌های DNS پورت ۵۳',
-          'Encrypt port 53 DNS queries',
-          disable: x,
-        ),
-        if (!x && s['doh'] == true)
-          DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue: s['resolver'] ?? 'https',
-            items: [
-              for (final v in ['https', 'tls', 'quic'])
-                DropdownMenuItem(
-                  value: v,
-                  child: Text('DNS over ${v.toUpperCase()}'),
+                subtitle: Text(
+                  list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
+                      t('خاموش', 'Disabled'),
                 ),
-            ],
-            onChanged: online
-                ? null
-                : (v) => act(() {
-                    s['resolver'] = v;
-                  }),
-          ),
-        section(t('پشتیبان رمزگذاری‌شدهٔ سرورها', 'Encrypted profile backup')),
-        ListTile(
-          leading: const Icon(Icons.copy),
-          title: Text(
-            t('کپی پشتیبان در کلیپ‌بورد', 'Copy backup to clipboard'),
-          ),
-          onTap: list.isEmpty ? null : () => act(() => transfer(false)),
+                onTap: online
+                    ? null
+                    : () => act(() async {
+                        final choice = await showDialog<String>(
+                          context: ui,
+                          builder: (c) => SimpleDialog(
+                            title: Text(t('سرور واسط', 'First hop')),
+                            children: [
+                              SimpleDialogOption(
+                                onPressed: () => Navigator.pop(c, ''),
+                                child: Text(t('خاموش', 'Disabled')),
+                              ),
+                              for (final p in list.where(
+                                (p) =>
+                                    p['id'] != s['selected'] &&
+                                    ![
+                                      'wireguard',
+                                      'openvpn',
+                                    ].contains(p['out']['type']),
+                              ))
+                                SimpleDialogOption(
+                                  onPressed: () => Navigator.pop(c, p['id']),
+                                  child: Text(p['name']),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (choice == null) return;
+                        if (choice.isEmpty) {
+                          s.remove('via');
+                        } else {
+                          s['via'] = choice;
+                          s['pool'] = false;
+                        }
+                      }),
+              ),
+            toggle(
+              'pool',
+              'انتخاب خودکار بین ۲ تا ۲۰ ستاره‌دار با تست Google هر ۳ دقیقه',
+              'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
+              disable: x,
+            ),
+            ListTile(
+              leading: const Icon(Icons.call_split_rounded),
+              title: Text(
+                t('مسیریابی و عبور مستقیم', 'Bypass and app routing'),
+              ),
+              subtitle: Text(routeSummary),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => go(3),
+            ),
+            toggle(
+              'doh',
+              'رمزگذاری درخواست‌های DNS پورت ۵۳',
+              'Encrypt port 53 DNS queries',
+              disable: x,
+            ),
+            if (!x && s['doh'] == true)
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: s['resolver'] ?? 'https',
+                items: [
+                  for (final v in ['https', 'tls', 'quic'])
+                    DropdownMenuItem(
+                      value: v,
+                      child: Text('DNS over ${v.toUpperCase()}'),
+                    ),
+                ],
+                onChanged: online
+                    ? null
+                    : (v) => act(() {
+                        s['resolver'] = v;
+                      }),
+              ),
+          ],
         ),
-        ListTile(
-          leading: const Icon(Icons.restore),
-          title: Text(t('ادغام از کلیپ‌بورد', 'Merge from clipboard')),
-          onTap: online ? null : () => act(() => transfer(true)),
+        settingGroup(
+          Icons.backup_outlined,
+          t('پشتیبان رمزگذاری‌شدهٔ سرورها', 'Encrypted profile backup'),
+          [
+            ListTile(
+              leading: const Icon(Icons.copy),
+              title: Text(
+                t('کپی پشتیبان در کلیپ‌بورد', 'Copy backup to clipboard'),
+              ),
+              onTap: list.isEmpty ? null : () => act(() => transfer(false)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.restore),
+              title: Text(t('ادغام از کلیپ‌بورد', 'Merge from clipboard')),
+              onTap: online ? null : () => act(() => transfer(true)),
+            ),
+          ],
         ),
         if (s['totals'] != null) ...[
           section(t('مصرف ثبت‌شدهٔ سرورها', 'Recorded server usage')),
@@ -2137,7 +2352,8 @@ class _AppState extends State<App> {
               trailing: Text(bytes(s['totals'][p['id']])),
             ),
         ],
-        section(t('مصرف روزانهٔ ثبت‌شده', 'Recorded daily usage')),
+        if ((s['history'] as Map).isNotEmpty)
+          section(t('مصرف روزانهٔ ثبت‌شده', 'Recorded daily usage')),
         for (final d in (s['history'] as Map).keys.toList().reversed.take(30))
           ListTile(
             title: Text(number(d)),
@@ -2172,11 +2388,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.2.0',
+            applicationVersion: '1.2.0+16',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.2.0')),
+        const Center(child: Text('IranProxy  ·  1.2.0+16')),
       ],
     );
   }

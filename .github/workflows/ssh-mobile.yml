@@ -48,13 +48,19 @@ jobs:
             for n in 1 2; do
               for i in {1..70}; do
                 device logcat -d -s flutter > mobile.log
-                if grep -q 'QA FAILURE' mobile.log; then cat mobile.log; exit 1; fi
+                if grep -q 'QA FAILURE' mobile.log; then
+                  cat mobile.log
+                  device shell dumpsys activity services "$pkg"
+                  device shell ifconfig tun0 || true
+                  device logcat -d -s ActivityManager ConnectivityService Vpn |tail -45
+                  exit 1
+                 fi
                 if grep -q "QA: VPN started $kind $n" mobile.log; then break; fi
                 sleep 1
               done
               grep 'QA:' mobile.log || cat mobile.log
               grep "QA: VPN started $kind $n" mobile.log
-              device shell 'ifconfig tun0; cat /sys/class/net/tun0/mtu; dumpsys connectivity | grep tun0' |tee network || true
+              device shell 'ifconfig tun0; dumpsys connectivity | grep tun0' |tee network || true
               grep -q 'tun0' network
               if [ "$kind" = advanced ]; then expected=1280; else expected=1400; fi
               if grep -Eq '1400|1280' network; then grep -q "$expected" network; fi

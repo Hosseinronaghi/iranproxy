@@ -184,4 +184,108 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+  testWidgets(
+    'Android app list stays local, filtered selections persist and can be disabled',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(340, 740);
+      addTearDown(tester.view.reset);
+      final state = await vault.load();
+      state['lang'] = 'en';
+      int calls = 0;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(Engine.channel, (call) async {
+        expect(call.method, 'apps');
+        calls++;
+        return [
+          {'id': 'com.demo.mail', 'name': 'Mail'},
+          {'id': 'org.iranproxy.iranproxy', 'name': 'Self'},
+          {'id': 'com.demo.maps', 'name': 'Map'},
+        ];
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(Engine.channel, null),
+      );
+      await tester.pumpWidget(
+        App(vault, state, platform: TargetPlatform.android),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bypass').first);
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      await tester.tap(find.byKey(const ValueKey('route-only')));
+      await tester.pumpAndSettle();
+      expect(find.text('Self'), findsNothing);
+      expect(find.text('Mail'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'maps');
+      await tester.pumpAndSettle();
+      expect(find.text('Mail'), findsNothing);
+      await tester.tap(find.text('Map'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save · 1'));
+      await tester.pumpAndSettle();
+      expect(state['allow'], true);
+      expect(state['exclude'], 'com.demo.maps');
+      expect((await vault.load())['appMode'], 'only');
+      await tester.tap(find.byKey(const ValueKey('route-all')));
+      await tester.pumpAndSettle();
+      expect(
+        AppRoutes.fromState(state, android: true, windows: false).enabled,
+        false,
+      );
+      expect(state['exclude'], 'com.demo.maps');
+      await tester.tap(find.byKey(const ValueKey('route-bypass')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(state['appMode'], 'all');
+      expect(calls, 2);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  for (final windows in [true, false]) {
+    testWidgets(
+      'Desktop per-app picker validates names and keeps previous choice on cancel $windows',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1160, 780);
+        addTearDown(tester.view.reset);
+        final state = await vault.load();
+        state['lang'] = 'en';
+        await tester.pumpWidget(
+          App(
+            vault,
+            state,
+            platform: windows ? TargetPlatform.windows : TargetPlatform.macOS,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bypass').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('route-bypass')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '*.exe');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add manually'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('without its path'), findsOneWidget);
+        final process = windows ? 'Mail.exe' : 'Mail';
+        await tester.enterText(find.byType(TextField), process);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add manually'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save · 1'));
+        await tester.pumpAndSettle();
+        expect(state['processMode'], 'bypass');
+        expect(state['processes'], process);
+        await tester.tap(find.byKey(const ValueKey('route-only')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(state['processMode'], 'bypass');
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 }

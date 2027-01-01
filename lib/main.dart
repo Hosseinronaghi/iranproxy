@@ -24,6 +24,8 @@ import 'usage.dart';
 import 'profiles.dart';
 import 'engine.dart';
 
+part 'bypass.dart';
+
 Future<bool> windowsLite(Directory root) async {
   final marker = File('${root.path}/data/edition.txt');
   return await marker.exists() &&
@@ -71,7 +73,14 @@ class App extends StatefulWidget {
   final Vault vault;
   final J state;
   final bool lite;
-  const App(this.vault, this.state, {this.lite = false, super.key});
+  final TargetPlatform? platform;
+  const App(
+    this.vault,
+    this.state, {
+    this.lite = false,
+    this.platform,
+    super.key,
+  });
   @override
   State<App> createState() => _AppState();
 }
@@ -108,6 +117,16 @@ class _AppState extends State<App> {
   }
 
   J get s => widget.state;
+  bool get android => widget.platform == null
+      ? Platform.isAndroid
+      : widget.platform == TargetPlatform.android;
+  bool get windows => widget.platform == null
+      ? Platform.isWindows
+      : widget.platform == TargetPlatform.windows;
+  void go(int v) {
+    if (!busy && !locked) setState(() => page = v);
+  }
+
   List get list => s['profiles'];
   J? get selected => list.where((p) => p['id'] == s['selected']).firstOrNull;
   bool get fa => s['lang'] == 'fa';
@@ -213,7 +232,7 @@ class _AppState extends State<App> {
   Future<void> tick() async {
     if (busy || polling || !mounted) return;
     ticks++;
-    if (ticks % 60 == 1 && s['auto'] == true) {
+    if (!locked && ticks % 60 == 1 && s['auto'] == true) {
       final due = nextFeed(s['feeds'], DateTime.now().millisecondsSinceEpoch);
       if (due != null && !online) {
         await act(() async {
@@ -584,7 +603,54 @@ class _AppState extends State<App> {
     }
     up = down = rate = 0;
     usage.reset();
-    if (selected!['out']['type'] == 'openvpn') {
+    final ov = selected!['out']['type'] == 'openvpn';
+    final apps = AppRoutes.fromState(s, android: android, windows: windows);
+    if (apps.enabled && android) {
+      try {
+        if (await Engine.channel.invokeMethod<bool>('checkApps', {
+              'packages': apps.names,
+            }) !=
+            true)
+          bad();
+      } catch (_) {
+        page = 3;
+        notice(
+          t(
+            'یکی از برنامه‌ها حذف یا غیرفعال شده یا در دسترس نیست. فهرست را بررسی کنید.',
+            'A selected app is missing, disabled or unavailable. Check your app list.',
+          ),
+        );
+        return;
+      }
+    }
+    if (!android &&
+        apps.enabled &&
+        !ov &&
+        s['xray'] == true &&
+        selected!['out']['type'] != 'ssh') {
+      notice(
+        t(
+          'قانون برنامه‌ها به sing-box نیاز دارد. Xray را خاموش کنید.',
+          'Per-app rules need sing-box. Turn off Xray.',
+        ),
+      );
+      return;
+    }
+    if (ov && (hasDirectRules(s) || !android && apps.enabled)) {
+      if (!await confirm(
+        android
+            ? t(
+                'OpenVPN فقط فهرست برنامه‌ها را اعمال می‌کند. بدون قواعد مقصد ادامه می‌دهید؟',
+                'Apply the app list without destination rules in OpenVPN?',
+              )
+            : t(
+                'OpenVPN Connect از قواعد مسیریابی ایران‌پروکسی استفاده نمی‌کند. ادامه می‌دهید؟',
+                'Continue without IranProxy routing rules in OpenVPN Connect?',
+              ),
+      ))
+        return;
+    }
+    if (ov) {
       final content = selected!['source'] as String;
       if (!Platform.isAndroid) {
         if (await confirm(
@@ -614,12 +680,14 @@ class _AppState extends State<App> {
         key = await prompt(t('رمز کلید', 'Key password'), secret: true);
         if (key == null) return;
       }
-      final allow = s['allow'] == true;
-      final apps = appList(
-        s['exclude'] ?? '',
-        allow,
-      ).split(',').where((a) => a.isNotEmpty).toList();
-      await engine.ovpn.connect(selected!, apps, allow, user, pass, key);
+      await engine.ovpn.connect(
+        selected!,
+        apps.names,
+        apps.only,
+        user,
+        pass,
+        key,
+      );
       engine.localPort = null;
       engine.active = selected!['id'];
       engine.since = DateTime.now();
@@ -643,12 +711,14 @@ class _AppState extends State<App> {
       t('اتصال', 'Connect'),
       t('سرورها', 'Servers'),
       t('اشتراک‌ها', 'Feeds'),
+      t('مسیریابی', 'Bypass'),
       t('تنظیمات', 'Settings'),
     ];
     const icons = [
       Icons.power_settings_new,
       Icons.dns_outlined,
       Icons.rss_feed,
+      Icons.call_split_rounded,
       Icons.tune,
     ];
     ThemeData theme(Brightness b) {
@@ -795,9 +865,9 @@ class _AppState extends State<App> {
                       backgroundColor: Colors.transparent,
                       labelType: NavigationRailLabelType.all,
                       selectedIndex: page,
-                      onDestinationSelected: (i) => setState(() => page = i),
+                      onDestinationSelected: go,
                       destinations: [
-                        for (int i = 0; i < 4; i++)
+                        for (int i = 0; i < labels.length; i++)
                           NavigationRailDestination(
                             icon: Icon(icons[i]),
                             label: Text(labels[i]),
@@ -819,6 +889,7 @@ class _AppState extends State<App> {
                                   0 => home(c),
                                   1 => servers(),
                                   2 => feeds(),
+                                  3 => bypass(c),
                                   _ => settings(),
                                 },
                               ),
@@ -835,9 +906,9 @@ class _AppState extends State<App> {
                 ? null
                 : NavigationBar(
                     selectedIndex: page,
-                    onDestinationSelected: (i) => setState(() => page = i),
+                    onDestinationSelected: go,
                     destinations: [
-                      for (int i = 0; i < 4; i++)
+                      for (int i = 0; i < labels.length; i++)
                         NavigationDestination(
                           icon: Icon(icons[i]),
                           label: labels[i],
@@ -1902,6 +1973,15 @@ class _AppState extends State<App> {
             onChanged: online
                 ? null
                 : (v) => act(() {
+                    if (v && !android && routingMode != AppMode.all) {
+                      notice(
+                        t(
+                          'ابتدا از مسیریابی، همهٔ برنامه‌ها را انتخاب کنید.',
+                          'Choose All apps in Bypass before enabling Xray.',
+                        ),
+                      );
+                      return;
+                    }
                     s['xray'] = v;
                     if (v) {
                       s['mode'] = 'local';
@@ -1919,11 +1999,7 @@ class _AppState extends State<App> {
             initialValue: s['mode'],
             key: ValueKey(s['mode']),
             items: [
-              for (final k in [
-                'local',
-                'system',
-                if (Platform.isWindows) 'tun',
-              ])
+              for (final k in ['local', 'system', if (windows) 'tun'])
                 DropdownMenuItem(
                   value: k,
                   child: Text(
@@ -1995,31 +2071,12 @@ class _AppState extends State<App> {
           'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
           disable: x,
         ),
-        toggle(
-          'iran',
-          'ارسال مستقیم دامنه‌های .ir',
-          'Send .ir domains directly',
-        ),
         ListTile(
-          title: Text(t('دامنه‌های مستقیم', 'Direct domains')),
-          subtitle: Text(s['domains'] ?? 'example.org, example.net'),
-          onTap: online
-              ? null
-              : () => act(() async {
-                  final result = await prompt(
-                    t('فهرست با ویرگول انگلیسی', 'Comma-separated domains'),
-                    initial: s['domains'] ?? '',
-                  );
-                  if (result != null) {
-                    directDomains(result);
-                    s['domains'] = result;
-                  }
-                }),
-        ),
-        toggle(
-          'lan',
-          'دسترسی مستقیم به شبکهٔ محلی',
-          'Direct private network access',
+          leading: const Icon(Icons.call_split_rounded),
+          title: Text(t('مسیریابی و عبور مستقیم', 'Bypass and app routing')),
+          subtitle: Text(routeSummary),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => go(3),
         ),
         toggle(
           'doh',
@@ -2042,34 +2099,6 @@ class _AppState extends State<App> {
                 ? null
                 : (v) => act(() {
                     s['resolver'] = v;
-                  }),
-          ),
-        if (Platform.isAndroid)
-          toggle(
-            'allow',
-            'فقط برنامه‌های فهرست‌شده وارد تونل شوند',
-            'Only tunnel listed applications',
-          ),
-        if (Platform.isAndroid)
-          ListTile(
-            title: Text(
-              s['allow'] == true
-                  ? t('برنامه‌های داخل تونل', 'Included applications')
-                  : t('برنامه‌های خارج از تونل', 'Bypass applications'),
-            ),
-            subtitle: Text(s['exclude'] ?? 'com.example.app, …'),
-            onTap: online
-                ? null
-                : () => act(() async {
-                    s['exclude'] =
-                        await prompt(
-                          t(
-                            'شناسه‌ها با ویرگول انگلیسی',
-                            'Comma-separated package IDs',
-                          ),
-                          initial: s['exclude'] ?? '',
-                        ) ??
-                        s['exclude'];
                   }),
           ),
         section(t('پشتیبان رمزگذاری‌شدهٔ سرورها', 'Encrypted profile backup')),

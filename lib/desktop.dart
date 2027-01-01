@@ -156,7 +156,9 @@ extension _WindowsPage on _AppState {
                         Expanded(
                           child: Text(
                             online
-                                ? t('متصل', 'Connected')
+                                ? engine.blocked
+                                      ? t('مسدود', 'Blocked')
+                                      : t('متصل', 'Connected')
                                 : t('قطع', 'Disconnected'),
                             style: const TextStyle(
                               color: Colors.white,

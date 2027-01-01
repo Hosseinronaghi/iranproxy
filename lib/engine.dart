@@ -18,6 +18,7 @@ J config(
   J out, {
   List<J> pool = const [],
   bool smart = false,
+  bool bindPhysical = false,
   J? via,
   String mode = 'local',
   int port = 2080,
@@ -118,7 +119,7 @@ J config(
     'route': {
       'default_domain_resolver': 'bootstrap',
       'final': 'proxy',
-      'auto_detect_interface': tun,
+      'auto_detect_interface': tun || bindPhysical,
       'rules': [
         if (doh || iran || domains.isNotEmpty) {'action': 'sniff'},
         if (doh) {'port': 53, 'action': 'hijack-dns'},
@@ -157,7 +158,70 @@ bool pointsAtListener(J out, int port) {
       InternetAddress.tryParse(name)?.isLoopback == true;
 }
 
+J guardConfig(int port, String password, String mode, J state) {
+  if (port == 2080 || port == 2091 || password.isEmpty) bad();
+  final front = config(
+    {
+      'type': 'socks',
+      'server': '127.0.0.1',
+      'server_port': port,
+      'version': '5',
+      'username': 'iran',
+      'password': password,
+    },
+    mode: mode,
+    doh: mode == 'tun' || state['doh'] == true,
+    resolver: state['resolver'] ?? 'https',
+    dnsHost: state['dnsHost'] ?? '1.1.1.1',
+  );
+  (front['outbounds'] as List).removeWhere((v) => v['tag'] == 'direct');
+  return front;
+}
+
+void verifyGuard(J state, AppRoutes apps, {required bool ov}) {
+  if (state['kill'] != true) return;
+  if (ov) throw StateError('External VPN');
+  if (apps.enabled || hasDirectRules(state))
+    throw StateError('Direct conflict');
+}
+
 class Engine {
+  final String? testCore;
+  Engine({this.testCore});
+  Process? guard;
+  bool blocked = false, guardLost = false;
+  bool _ending = false;
+  Future<void> _launchGuard(String input, bool system) async {
+    final bin = testCore ?? binary('sing-box');
+    await preflight(bin, false, input);
+    final front = await Process.start(bin, ['run', '-c', 'stdin']);
+    guard = front;
+    front.stderr.drain<void>();
+    front.stdout.drain<void>();
+    front.exitCode.then((_) async {
+      if (guard != front) return;
+      guard = null;
+      if (_ending) return;
+      guardLost = true;
+      blocked = false;
+      active = null;
+      final child = process;
+      if (child != null) {
+        child.kill();
+      } else if (system) {
+        _restoring = _restoreProxy();
+        await _restoring;
+      }
+    });
+    front.stdin.add(utf8.encode(input));
+    await front.stdin.close();
+    for (var i = 0; i < 80 && guard == front && process != null; i++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+      if (await socksReady(2080) && guard == front && process != null) return;
+    }
+    throw StateError('Core unavailable');
+  }
+
   final ovpn = Ovpn();
   static const channel = MethodChannel('org.iranproxy/tunnel');
   static const systemChannel = MethodChannel('org.iranproxy/system');
@@ -176,8 +240,13 @@ class Engine {
   Future<void> _release(Process proc, bool system) async {
     if (process != proc) return;
     process = null;
-    active = null;
     closeBridges();
+    if (guard != null && !_ending && active != null) {
+      blocked = true;
+      secret = null;
+      return;
+    }
+    active = null;
     if (system) {
       _restoring = _restoreProxy();
       await _restoring;
@@ -215,7 +284,11 @@ class Engine {
   Future<void> _start(J p, J state) async {
     if (active != null) throw StateError('Busy');
     final android = Platform.isAndroid;
-    final password = android ? token() : null;
+    blocked = false;
+    guardLost = false;
+    _ending = false;
+    final guarded = !android && state['kill'] == true;
+    final password = android || guarded ? token() : null;
     final x = state['xray'] == true && p['out']['type'] != 'ssh';
     final mode = android ? 'local' : state['mode'] as String;
     final apps = AppRoutes.fromState(
@@ -223,6 +296,7 @@ class Engine {
       android: android,
       windows: Platform.isWindows,
     );
+    verifyGuard(state, apps, ov: p['out']['type'] == 'openvpn');
     if (!android && x && apps.enabled) bad();
     final system = Platform.isWindows && mode == 'system';
     if (Platform.isWindows) {
@@ -232,9 +306,11 @@ class Engine {
         if (restoreFailed) throw PlatformException(code: 'system_proxy');
       }
     }
-    final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
-    localPort = port;
-    localPassword = password;
+    final port = android || guarded
+        ? 20000 + Random.secure().nextInt(25000)
+        : 2080;
+    localPort = guarded ? 2080 : port;
+    localPassword = android ? password : null;
     secret = x ? null : token();
     final pool = <J>[
       if (state['pool'] == true)
@@ -252,7 +328,9 @@ class Engine {
     if (state['via'] != null && (x || via == null || via['id'] == p['id']))
       bad();
     Future<J> prepare(J o, {bool second = false}) async {
-      if (!android && pointsAtListener(o, port)) throw StateError('Proxy loop');
+      if (!android &&
+          (pointsAtListener(o, port) || guarded && pointsAtListener(o, 2080)))
+        throw StateError('Proxy loop');
       if (o['type'] != 'ssh') return o;
       final wrapped = (o['ip_transport'] ?? 'direct') != 'direct';
       if (wrapped && (mode == 'tun' || second)) bad();
@@ -284,7 +362,8 @@ class Engine {
               pool: pool,
               smart: state['smart'] == true,
               via: hop,
-              mode: system ? 'local' : mode,
+              mode: system || guarded ? 'local' : mode,
+              bindPhysical: guarded && mode == 'tun',
               port: port,
               password: password,
               api: secret,
@@ -305,14 +384,17 @@ class Engine {
         'xray': x,
         'exclude': apps.names.join(','),
         'allow': apps.only,
+        'kill': state['kill'] == true,
       });
     } else {
       if (x && (mode != 'local' || ['doh'].any((k) => state[k] == true))) bad();
-      if (await listening(port) || !x && await listening(2091))
+      if (await listening(port) ||
+          guarded && await listening(2080) ||
+          !x && await listening(2091))
         throw StateError('Port in use');
-      await preflight(binary(x ? 'xray' : 'sing-box'), x, json);
+      await preflight(testCore ?? binary(x ? 'xray' : 'sing-box'), x, json);
       final proc = await Process.start(
-        binary(x ? 'xray' : 'sing-box'),
+        testCore ?? binary(x ? 'xray' : 'sing-box'),
         x ? ['run', '-c', 'stdin:', '-format', 'json'] : ['run', '-c', 'stdin'],
       );
       process = proc;
@@ -324,10 +406,20 @@ class Engine {
         await proc.stdin.close();
         for (int i = 0; i < 80 && process == proc; i++) {
           await Future.delayed(const Duration(milliseconds: 100));
-          if (await socksReady(port) && process == proc) {
+          if (await socksReady(port, auth: guarded) && process == proc) {
+            if (guarded) {
+              await _launchGuard(
+                jsonEncode(
+                  guardConfig(port, password!, system ? 'local' : mode, state),
+                ),
+                system,
+              );
+              if (process != proc || guard == null)
+                throw StateError('Core unavailable');
+            }
             if (system) {
               await systemChannel.invokeMethod<void>('enable');
-              if (process != proc) {
+              if (process != proc || guarded && guard == null) {
                 await _restoreProxy();
                 throw StateError('Core unavailable');
               }
@@ -358,8 +450,8 @@ class Engine {
             .timeout(const Duration(seconds: 12));
       }
     }
-    final proc = process;
-    if (proc != null) {
+    _ending = true;
+    for (final proc in [process, guard].whereType<Process>()) {
       proc.kill();
       await proc.exitCode.timeout(
         const Duration(seconds: 4),
@@ -370,6 +462,8 @@ class Engine {
       );
     }
     await _restoring;
+    guard = null;
+    blocked = false;
     process = null;
     localPort = null;
     localPassword = null;
@@ -587,6 +681,8 @@ extension Metrics on Engine {
     if (Platform.isAndroid) {
       final vals = await Engine.channel.invokeListMethod<int>('stats');
       if (vals == null) return ovpn.sample();
+      blocked = vals[0] == -1;
+      if (blocked) return (0, 0);
       return (vals[1], vals[3]);
     }
     if (secret == null || process == null) return null;
@@ -624,7 +720,7 @@ Future<void> preflight(String exe, bool x, String input) async {
   }
 }
 
-Future<bool> socksReady(int port) async {
+Future<bool> socksReady(int port, {bool auth = false}) async {
   Socket? socket;
   try {
     socket = await Socket.connect(
@@ -632,13 +728,13 @@ Future<bool> socksReady(int port) async {
       port,
       timeout: const Duration(milliseconds: 250),
     );
-    socket.add([5, 1, 0]);
+    socket.add([5, 1, auth ? 2 : 0]);
     final bytes = await socket
         .expand((e) => e)
         .take(2)
         .toList()
         .timeout(const Duration(milliseconds: 500));
-    return bytes.length == 2 && bytes[0] == 5 && bytes[1] == 0;
+    return bytes.length == 2 && bytes[0] == 5 && bytes[1] == (auth ? 2 : 0);
   } catch (_) {
     return false;
   } finally {

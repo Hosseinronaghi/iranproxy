@@ -68,6 +68,7 @@ class MainActivity: FlutterFragmentActivity() {
                     val intent=Intent(this,Tunnel::class.java)
                     for(key in listOf("json","password","exclude")) intent.putExtra(key,call.argument<String>(key))
                     intent.putExtra("port",call.argument<Int>("port")!!)
+                    intent.putExtra("kill",call.argument<Boolean>("kill")==true)
                     intent.putExtra("allow", call.argument<Boolean>("allow")==true)
                     intent.putExtra("xray",call.argument<Boolean>("xray")!!)
                     pending=Pair(intent,result)
@@ -79,7 +80,7 @@ class MainActivity: FlutterFragmentActivity() {
                     pending=null
                     Tunnel.requestStop(this,result)
                 }
-                "stats" -> result.success(if(Tunnel.running)TProxyService.TProxyGetStats().toList() else null)
+                "stats" -> result.success(when { !Tunnel.running -> null; Tunnel.blocked -> listOf(-1L,0L,0L,0L); else -> TProxyService.TProxyGetStats().toList() })
                 else -> result.notImplemented()
             }
         }
@@ -99,6 +100,7 @@ class MainActivity: FlutterFragmentActivity() {
 
 class Tunnel:VpnService(){
     companion object{
+        @Volatile var blocked=false
         @Volatile var running=false
         @Volatile var stopping=false
         private val stopWaiters=mutableListOf<MethodChannel.Result>()
@@ -141,6 +143,7 @@ class Tunnel:VpnService(){
     }
     private val worker=Executors.newSingleThreadScheduledExecutor()
     private var device:ParcelFileDescriptor?=null
+    private var heldRoute:ParcelFileDescriptor?=null
     private var core:java.lang.Process?=null
     private var started=false
     @Volatile private var closing=false
@@ -186,6 +189,7 @@ class Tunnel:VpnService(){
                 check(!allow||count>0)
                 val fd=checkNotNull(builder.establish())
                 device=fd
+                if(i.getBooleanExtra("kill",false))heldRoute=ParcelFileDescriptor.dup(fd.fileDescriptor)
                 val file=File(cacheDir,"tunnel.yml")
                 val password=i.getStringExtra("password")!!
                 file.writeText("tunnel:\n  mtu: 1400\nsocks5:\n  address: 127.0.0.1\n  port: $port\n  udp: 'udp'\n  username: 'iran'\n  password: '$password'\n")
@@ -194,10 +198,24 @@ class Tunnel:VpnService(){
                 check(started&&TProxyService.TProxyIsRunning()&&proc.isAlive&&!closing&&!stopping)
                 getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(monitor)
                 check(!closing&&!stopping)
+                blocked=false
                 running=true
                 complete(true)
                 worker.scheduleWithFixedDelay({
-                    if(!proc.isAlive||!TProxyService.TProxyIsRunning())stopSelf()
+                    if(!closing&&!stopping&&!blocked&&(!proc.isAlive||!TProxyService.TProxyIsRunning())){
+                        if(i.getBooleanExtra("kill",false)){
+                            // Keep the VpnService file descriptor and default routes alive.
+                            blocked=true
+                            if(started)runCatching { TProxyService.TProxyStopService(); started=false }
+                            runCatching { proc.destroy() }
+                            if(!closing&&!stopping)runCatching {
+                                getSystemService(NotificationManager::class.java).notify(42,
+                                    Notification.Builder(this,"vpn").setSmallIcon(android.R.drawable.ic_lock_lock)
+                                    .setContentTitle("IranProxy • Traffic blocked").setOngoing(true)
+                                    .addAction(Notification.Action.Builder(null,"Disconnect",stop).build()).build())
+                            }
+                        }else stopSelf()
+                    }
                 },1,1,java.util.concurrent.TimeUnit.SECONDS)
             }catch(e:Throwable){complete(false);stopSelf()}
         }
@@ -213,6 +231,7 @@ class Tunnel:VpnService(){
         worker.execute{
             var ok=true
             if(started)runCatching { TProxyService.TProxyStopService() }.onFailure { ok=false }
+            runCatching { heldRoute?.close() }.onFailure { ok=false }
             runCatching { device?.close() }.onFailure { ok=false }
             runCatching {
                 core?.let { p ->

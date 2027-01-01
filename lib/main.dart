@@ -97,6 +97,12 @@ class _AppState extends State<App> {
   final session = Session();
   String currentNetwork = 'other';
   (String, int)? dnsResult;
+  bool diagnosing = false;
+  void diagnosisBusy(bool value) {
+    if (mounted) setState(() => diagnosing = value);
+  }
+
+  List<String> diagnostic = [];
   SmartMonitor? monitor;
   String? get smartName =>
       online && monitor != null ? monitor!.rows[monitor!.index]['name'] : null;
@@ -220,6 +226,14 @@ class _AppState extends State<App> {
       if (jsonEncode(s) != before) await widget.vault.save(s);
     } catch (e) {
       final label = switch (e) {
+        StateError(message: 'Direct conflict') => t(
+          'برای محافظت، مسیریابی را روی همهٔ برنامه‌ها بگذارید و تمام قواعد مستقیم را خاموش کنید.',
+          'Select All apps and disable all direct routes to enable the guard.',
+        ),
+        StateError(message: 'External VPN') => t(
+          'محافظ این برنامه OpenVPN را پوشش نمی‌دهد. اتصال متوقف شد.',
+          'The guard does not cover OpenVPN. Connection cancelled.',
+        ),
         StateError(message: 'Unmapped network') => t(
           'ابتدا تنظیمات ${networkName(currentNetwork)} را در پروفایل شبکه ذخیره کنید.',
           'Save a profile for ${networkName(currentNetwork)} in Settings first.',
@@ -304,7 +318,12 @@ class _AppState extends State<App> {
         up = down = rate = 0;
         usage.reset();
         notice(
-          engine.restoreFailed
+          engine.guardLost
+              ? t(
+                  'محافظ متوقف شده است. وضعیت شبکه را بررسی کنید.',
+                  'Guard stopped. Check your network.',
+                )
+              : engine.restoreFailed
               ? t(
                   'پروکسی ویندوز را در تنظیمات شبکه بررسی کنید.',
                   'Check your Windows proxy settings.',
@@ -331,6 +350,11 @@ class _AppState extends State<App> {
         engine.closeBridges();
         engine.active = null;
         engine.since = null;
+      }
+      if (engine.blocked && online) {
+        rate = 0;
+        if (mounted) setState(() {});
+        return;
       }
       if (data != null) {
         engine.active ??= s['selected'] ?? 'vpn';
@@ -649,6 +673,7 @@ class _AppState extends State<App> {
   }
 
   Future<void> connect() async {
+    diagnostic = [];
     if (online) {
       session.stop();
       setState(() => stopping = true);
@@ -723,6 +748,7 @@ class _AppState extends State<App> {
       return;
     }
     final apps = AppRoutes.fromState(cfg, android: android, windows: windows);
+    verifyGuard(cfg, apps, ov: ov);
     if (apps.enabled && android) {
       try {
         if (await Engine.channel.invokeMethod<bool>('checkApps', {
@@ -829,6 +855,7 @@ class _AppState extends State<App> {
           mounted &&
           online &&
           session.current(epoch) &&
+          !engine.blocked &&
           secret != null &&
           engine.secret == secret;
       monitor = SmartMonitor(
@@ -1048,6 +1075,8 @@ class _AppState extends State<App> {
         .first;
     final status = stopping
         ? t('در حال قطع…', 'Disconnecting…')
+        : online && engine.blocked
+        ? t('ترافیک متوقف شد', 'Traffic blocked')
         : online && monitor != null && monitor!.ms == null
         ? (monitor!.running
               ? t('در حال بررسی مسیر', 'Testing routes')

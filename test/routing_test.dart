@@ -143,4 +143,43 @@ void main() {
       );
     }, skip: Platform.environment[mode == 'xray' ? 'XR' : 'SB'] == null);
   }
+
+  test(
+    'local clients are supported without feeding IranProxy back to its own ports',
+    () {
+      for (final host in [
+        'localhost',
+        'localhost.',
+        '127.0.0.1',
+        '::1',
+        '0.0.0.0',
+      ]) {
+        expect(
+          pointsAtListener({'server': host, 'server_port': 2080}, 2080),
+          isTrue,
+        );
+        expect(
+          pointsAtListener({'server': host, 'server_port': 2091}, 2080),
+          isTrue,
+        );
+        expect(
+          pointsAtListener({'server': host, 'server_port': 8181}, 2080),
+          isFalse,
+        );
+      }
+      expect(
+        pointsAtListener({'server': 'remote.test', 'server_port': 2080}, 2080),
+        isFalse,
+      );
+      expect(
+        pointsAtListener({
+          'type': 'wireguard',
+          'peers': [
+            {'address': 'localhost', 'port': 2080},
+          ],
+        }, 2080),
+        isTrue,
+      );
+    },
+  );
 }

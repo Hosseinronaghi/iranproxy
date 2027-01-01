@@ -131,10 +131,53 @@ J config(
   };
 }
 
+bool pointsAtListener(J out, int port) {
+  if (out['type'] == 'wireguard') {
+    return (out['peers'] as List).any(
+      (p) => pointsAtListener({
+        'server': p['address'],
+        'server_port': p['port'],
+      }, port),
+    );
+  }
+  if (out['server_port'] != port && out['server_port'] != 2091) return false;
+  final name = (out['server'] as String? ?? '').toLowerCase().replaceFirst(
+    RegExp(r'\.$'),
+    '',
+  );
+  return name == 'localhost' ||
+      name == '0.0.0.0' ||
+      name == '::' ||
+      InternetAddress.tryParse(name)?.isLoopback == true;
+}
+
 class Engine {
   final ovpn = Ovpn();
   static const channel = MethodChannel('org.iranproxy/tunnel');
+  static const systemChannel = MethodChannel('org.iranproxy/system');
   Process? process;
+  bool restoreFailed = false;
+  Future<void>? _restoring;
+  Future<void> _restoreProxy() async {
+    try {
+      await systemChannel.invokeMethod<void>('restore');
+      restoreFailed = false;
+    } catch (_) {
+      restoreFailed = true;
+    }
+  }
+
+  Future<void> _release(Process proc, bool system) async {
+    if (process != proc) return;
+    process = null;
+    active = null;
+    closeBridges();
+    if (system) {
+      _restoring = _restoreProxy();
+      await _restoring;
+    }
+  }
+
   String? secret;
   String? active;
   DateTime? since;
@@ -175,6 +218,14 @@ class Engine {
       windows: Platform.isWindows,
     );
     if (!android && x && apps.enabled) bad();
+    final system = Platform.isWindows && mode == 'system';
+    if (Platform.isWindows) {
+      await _restoring;
+      if (restoreFailed) {
+        await _restoreProxy();
+        if (restoreFailed) throw PlatformException(code: 'system_proxy');
+      }
+    }
     final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
     localPort = port;
     localPassword = password;
@@ -195,6 +246,7 @@ class Engine {
     if (state['via'] != null && (x || via == null || via['id'] == p['id']))
       bad();
     Future<J> prepare(J o, {bool second = false}) async {
+      if (!android && pointsAtListener(o, port)) throw StateError('Proxy loop');
       if (o['type'] != 'ssh') return o;
       final wrapped = (o['ip_transport'] ?? 'direct') != 'direct';
       if (wrapped && (mode == 'tun' || second)) bad();
@@ -224,7 +276,7 @@ class Engine {
               apps: android ? const AppRoutes(AppMode.all, []) : apps,
               pool: pool,
               via: hop,
-              mode: mode,
+              mode: system ? 'local' : mode,
               port: port,
               password: password,
               api: secret,
@@ -257,19 +309,20 @@ class Engine {
       process = proc;
       proc.stdout.drain<void>();
       proc.stderr.drain<void>();
-      proc.exitCode.then((_) {
-        if (process == proc) {
-          closeBridges();
-          process = null;
-          active = null;
-        }
-      });
+      proc.exitCode.then((_) => _release(proc, system));
       try {
         proc.stdin.add(utf8.encode(json));
         await proc.stdin.close();
         for (int i = 0; i < 80 && process == proc; i++) {
           await Future.delayed(const Duration(milliseconds: 100));
           if (await socksReady(port) && process == proc) {
+            if (system) {
+              await systemChannel.invokeMethod<void>('enable');
+              if (process != proc) {
+                await _restoreProxy();
+                throw StateError('Core unavailable');
+              }
+            }
             active = p['id'];
             since = DateTime.now();
             return;
@@ -307,12 +360,17 @@ class Engine {
         },
       );
     }
+    await _restoring;
     process = null;
     localPort = null;
     localPassword = null;
     secret = null;
     active = null;
     since = null;
+    if (restoreFailed) {
+      await _restoreProxy();
+      if (restoreFailed) throw PlatformException(code: 'system_proxy');
+    }
   }
 }
 

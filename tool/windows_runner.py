@@ -76,8 +76,15 @@ def prepare(root):
 """
     target = '  // Give Flutter'
     assert target in source
-    runner.write_text(source.replace('#include "flutter_window.h"', '#include "flutter_window.h"\n#include "tray.inc"').replace(target, insert+target))
-    (folder/'tray.inc').write_bytes(Path('native/tray.inc').read_bytes())
+    register = '  RegisterPlugins(flutter_controller_->engine());'
+    destroy = 'void FlutterWindow::OnDestroy() {'
+    assert register in source and destroy in source
+    source = source.replace(register, register+'\n  RegisterProxyChannel(flutter_controller_->engine()->messenger());')
+    source = source.replace(destroy, destroy+'\n  RestoreLanProxy();')
+    includes = '#include "flutter_window.h"\n#include "tray.inc"\n#include "windows_proxy.inc"'
+    runner.write_text(source.replace('#include "flutter_window.h"', includes).replace(target,insert+target))
+    for name in ['tray.inc','windows_proxy.inc']:
+        (folder/name).write_bytes((Path('native')/name).read_bytes())
     # The plugin selects C++20, but also forces MSVC's obsolete TS implementation.
     cmake = Path(root)/'CMakeLists.txt'
     with cmake.open('a') as f:

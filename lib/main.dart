@@ -212,6 +212,18 @@ class _AppState extends State<App> {
           'فرمت یا تنظیمات ناسازگار',
           'Invalid profile or settings',
         ),
+        PlatformException(code: 'system_proxy') => t(
+          'تنظیم پروکسی ویندوز انجام نشد. تنظیمات شبکه را بررسی کنید.',
+          'Windows could not update the system proxy. Check network settings.',
+        ),
+        StateError(message: 'Proxy loop') => t(
+          'این نشانی به پورت داخلی ایران‌پروکسی برمی‌گردد.',
+          'This would connect back to an IranProxy port.',
+        ),
+        StateError(message: 'Port in use') => t(
+          'پورت محلی ۲۰۸۰ یا ۲۰۹۱ در حال استفاده است.',
+          'Local port 2080 or 2091 is already in use.',
+        ),
         PlatformException() => t(
           'خطا در سرویس سیستم',
           'Platform service failed',
@@ -257,6 +269,16 @@ class _AppState extends State<App> {
     if (!online && !Platform.isAndroid) {
       if (engine.since != null) {
         engine.since = null;
+        up = down = rate = 0;
+        usage.reset();
+        notice(
+          engine.restoreFailed
+              ? t(
+                  'پروکسی ویندوز را در تنظیمات شبکه بررسی کنید.',
+                  'Check your Windows proxy settings.',
+                )
+              : t('ارتباط با هسته قطع شد.', 'Connection core stopped.'),
+        );
         setState(() {});
       }
       return;
@@ -594,6 +616,15 @@ class _AppState extends State<App> {
         stoppedAt = DateTime.now();
       } catch (_) {
         if (online) session.connected();
+        if (engine.restoreFailed) {
+          notice(
+            t(
+              'اتصال قطع شد. پروکسی ویندوز را در تنظیمات شبکه بررسی کنید.',
+              'Disconnected. Check your Windows proxy settings.',
+            ),
+          );
+          return;
+        }
         notice(
           t(
             'توقف تأیید نشد. وضعیت VPN را در سیستم بررسی کنید.',

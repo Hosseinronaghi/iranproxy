@@ -36,6 +36,7 @@ def click(k,names,fallback,nav=False):
     options.sort(key=lambda r:(r[3]!='true',abs(r[2]-fallback[1])))
     tap(*(options[0][1:3] if options else fallback))
 time.sleep(9)
+if b"iranproxy" not in adb("shell","dumpsys","activity","top",check=False): raise ValueError("application not active")
 click('a',['افزودن سرور','Add a server'],(540,583))
 screen('b')
 adb('shell','input','text','ssh://apptest:labpass@127.0.0.1:31485')

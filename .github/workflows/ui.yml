@@ -30,6 +30,7 @@ jobs:
           python -m pip install asyncssh==2.22.0
           mkdir -p "$ANDROID_AVD_HOME"
           sed '/^sdktools=/,$d' tool/android_upgrade.sh > boot.sh
+          sed -i "s/android-30/android-35/g" boot.sh
           source boot.sh
           python -u tool/vpn_fixture.py &
           fixture=$!

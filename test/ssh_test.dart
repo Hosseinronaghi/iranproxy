@@ -121,19 +121,39 @@ void main() {
   );
 
   test(
-    'authenticated SOCKS carries an HTTPS response, rejecting HTTP 200',
+    'Password SSH through authenticated SOCKS carries HTTPS 204 and rejects 200',
     () async {
       final serverContext = SecurityContext()
         ..useCertificateChain('$lab/cert.pem')
         ..usePrivateKey('$lab/key.pem');
       final trusted = SecurityContext()
         ..setTrustedCertificates('$lab/cert.pem');
-      final server = await HttpServer.bindSecure('127.0.0.1', 0, serverContext);
+      final server = await HttpServer.bindSecure(
+        '127.0.0.1',
+        31486,
+        serverContext,
+      );
       addTearDown(() => server.close(force: true));
       var code = 204;
       server.listen((r) async {
         r.response.statusCode = code;
         await r.response.close();
+      });
+      final identity = await readSshHostKey('127.0.0.1', 31485);
+      expect(
+        identity,
+        hostKeys(File('build/test-public-key').readAsStringSync()).single,
+      );
+      final src = parse(
+        compose('ssh', {
+          'host': '127.0.0.1',
+          'port': '31485',
+          'user': 'app-test',
+          'password': 'fixture @ test',
+        }, false),
+      ).$1.single['out'];
+      final route = pinnedSsh(src, {
+        sshId(src): [identity],
       });
       final proc = await Process.start(Platform.environment['SB']!, [
         'run',
@@ -147,9 +167,7 @@ void main() {
       proc.stdout.drain<void>();
       proc.stderr.drain<void>();
       proc.stdin.write(
-        jsonEncode(
-          config({'type': 'direct'}, port: 31488, password: 'fixture'),
-        ),
+        jsonEncode(config(route, port: 31488, password: 'fixture')),
       );
       await proc.stdin.close();
       for (int i = 0; i < 60 && !await listening(31488); i++) {

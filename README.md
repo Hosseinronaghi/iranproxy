@@ -1,12 +1,12 @@
 # IranProxy
 
-**نسخهٔ توسعهٔ خصوصی ۱٫۳٫۱ (بیلد ۱۸)** | Android arm64, Windows x64, macOS
+**[دریافت ایران‌پروکسی ۱٫۳٫۱ (بیلد ۱۸)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1)** | Android arm64, Windows x64, macOS
 
-این پروژه هنوز نسخهٔ عمومی یا تضمین جلوگیری از نشت ترافیک ندارد. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
+جلوگیری از نشت ترافیک در همهٔ شرایط شبکه تضمین نمی‌شود. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
 
 برای افزودن سرور، دکمهٔ + را بزنید. لینک، متن چندخطی، فایل، تصویر QR یا اشتراک HTTPS را انتخاب کنید. در صفحهٔ سرورها، یک مورد را انتخاب و دکمهٔ اتصال را لمس کنید. آزمون TCP فقط دسترسی به پورت را می‌سنجد. حالت انتخاب خودکار به ۲ تا ۲۰ سرور ستاره‌دار نیاز دارد و درخواست آزمایشی به www.gstatic.com می‌فرستد.
 
-[نسخهٔ قابل‌حمل ویندوز، انتقال اطلاعات نسخهٔ قبلی و به‌روزرسانی اندروید](docs/portable-fa.md)
+[دانلود مستقیم هر دو ویرایش و اطلاعات انتشار](docs/v1.3.1.md) · [راهنمای نسخهٔ پرتابل ویندوز و به‌روزرسانی اندروید](docs/portable-fa.md)
 
 [راهنمای اتصال هوشمند، دامنهٔ محافظ و ارتقای اندروید](docs/build17-fa.md)
 
@@ -36,11 +36,11 @@ NekoBox SSH v0 records use a bounded zlib and Kryo string codec. Custom embedded
 
 Subscription controls support plain lines, Base64, supported JSON and Clash subsets, HTTPS conditional requests, at most two same-origin HTTPS redirects, profile titles, announcement text, provider refresh intervals and traffic/expiry metadata. Paste install-sub URLs from V2Box or v2rayNG. No system URL registration. Provider-locked links and arbitrary full Xray configs are unsupported. Refresh runs while the app is open and disconnected. A disabled group is skipped by scheduled and bulk refresh. Its cached profiles are retained.
 
-Run `dart run tool/icons.dart test` after package resolution for tests or pass `android`, `windows` or `macos` for platform assets. Only the small in-app mark and target launcher sizes ship in packages. CI uses disposable keys with a loopback-only OpenSSH fixture. Device VPN consent, system proxy recovery, sleep, background transitions, DNS and IP leaks, independent OpenVPN interoperability and signing still require platform acceptance. These are internal builds.
+Run `dart run tool/icons.dart test` after package resolution for tests or pass `android`, `windows` or `macos` for platform assets. Only the small in-app mark and target launcher sizes ship in packages. CI uses disposable keys with a loopback-only OpenSSH fixture. Device VPN consent, system proxy recovery, sleep, background transitions, DNS and IP leaks, independent OpenVPN interoperability and desktop publisher signing still require platform acceptance.
 
 ## Development
 
-Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). No tag or public release is created. Android build outputs from check.yml are unsigned staging files. Use the certificate-verified packages produced by distribute.yml after offline signing. Never distribute an UNSIGNED artifact.
+Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). This build workflow alone creates no tags or releases. Download published builds from [GitHub Releases](https://github.com/Hosseinronaghi/iranproxy/releases). Android build outputs from check.yml are unsigned staging files. Use the certificate-verified packages produced by distribute.yml after offline signing. Never distribute an UNSIGNED artifact.
 
 For a disposable Linux CI runner with network namespace access, sudo, OpenSSH, system SQLite and curl:
 
@@ -75,7 +75,7 @@ Use `python tool/prepare.py android`, `windows` or `macos` on the matching build
 
 Only import profiles from trusted providers. The app may omit unsupported transport options. Machine-wide proxy settings or routes can require manual recovery after forced shutdown. Do not depend on fail-closed behavior. Android excludes the client itself to prevent loops. DNS bootstrap uses the local resolver. Traffic totals are sampled while the UI is active and may miss background activity. A single app instance is expected. Automatic feed updates run while the app is open and disconnected. No Xray desktop traffic API is enabled.
 
-Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-core](https://github.com/XTLS/Xray-core), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and the Flutter packages in pubspec.lock. Before external distribution, ship all required notices, licenses and corresponding source, review distribution terms and replace all development signing with persistent protected identities.
+Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-core](https://github.com/XTLS/Xray-core), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and the Flutter packages in pubspec.lock. See the [component sources and notices](docs/components.md) for this release. Review distribution terms before redistributing binaries.
 
 ## Platform notes for 1.3.1
 

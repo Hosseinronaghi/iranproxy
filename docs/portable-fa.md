@@ -2,14 +2,17 @@
 
 هر دو بستهٔ Portable برای ویندوز x64 اطلاعات را کنار برنامه، در پوشهٔ `UserData` ذخیره می‌کنند. تنظیمات، سرورها، رمزهای اتصال، اشتراک‌ها و نشانی‌های جایگزین، عضویت در گروه‌ها، ستاره‌ها، کلیدهای مورد اعتماد SSH، مسیرهای مستقیم، پروفایل‌های شبکه و تاریخچهٔ مصرف در یک پایگاه دادهٔ رمزگذاری‌شده می‌مانند.
 
-## دریافت بیلد ۱۸ از مخزن خصوصی
+## [دریافت بیلد ۱۸ از گیت‌هاب](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1)
 
-| پلتفرم | سبک | کامل |
+| سیستم‌عامل | سبک | کامل |
 | --- | --- | --- |
-| ویندوز x64 همراه | [Lite ZIP](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53141783101/artifacts/18402248342) | [Full ZIP](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53141783101/artifacts/18402339329) |
-| اندروید arm64 امضاشده | [Lite APK](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53143330192/artifacts/18403421310) | [Full APK](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53143330192/artifacts/18402628682) |
+| ویندوز x64 پرتابل | [Lite ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Windows-x64-Portable-Lite.zip) | [Full ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Windows-x64-Portable-Full.zip) |
+| ویندوز x64 نصبی | [Lite EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Windows-x64-Setup-Lite.exe) | [Full EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Windows-x64-Setup-Full.exe) |
+| اندروید arm64 | [Lite APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Lite.apk) | [Full APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-Full.apk) |
+| مک Apple Silicon | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-macOS-arm64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-macOS-arm64-Full.dmg) |
+| مک Intel | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-macOS-x86_64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/IranProxy-1.3.1-18-macOS-x86_64-Full.dmg) |
 
-برای دانلود وارد حساب گیت‌هاب دارای دسترسی به این مخزن شوید. گیت‌هاب بسته‌ها را در یک ZIP بیرونی قرار می‌دهد. برای ویندوز، فایل ZIP داخلی را هم استخراج کنید. این فایل‌ها در GitHub Actions تا ۹۰ روز نگهداری می‌شوند. از فایل دانلودشده در جای مطمئن نگهداری کنید.
+برای استفاده بدون نصب روی ویندوز، یکی از دو فایل ZIP پرتابل را دانلود و استخراج کنید. اگر از Xray یا XHTTP استفاده می‌کنید، نسخهٔ کامل را بگیرید. برای اندروید فقط یکی از دو فایل APK را نصب کنید.
 
 [سورس سازندهٔ بسته‌ها](https://github.com/Hosseinronaghi/iranproxy/commit/3df1076902649e8ce8572b2d0329d9807c7d3124) · [گزارش ساخت و آزمون‌ها](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53141783101) · [بررسی امضا و به‌روزرسانی اندروید](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53143330192)
 
@@ -40,11 +43,17 @@
 
 ## بررسی یکپارچگی فایل‌ها
 
-مقادیر SHA-256 مربوط به فایل داخلی پس از استخراج بستهٔ GitHub Actions هستند.
+برای مقایسهٔ فایل‌های دانلودشده با خروجی تأییدشده، از [فهرست SHA-256](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.1/SHA256SUMS.txt) استفاده کنید. در PowerShell می‌توانید دستور `Get-FileHash .\IranProxy-1.3.1-18-Windows-x64-Portable-Lite.zip` را اجرا کنید. برای نسخهٔ دیگر نام فایل را جایگزین کنید.
 
 | نام فایل | SHA-256 |
 | --- | --- |
-| IranProxy-Lite-windows-x64.zip | `ee11de8da455ed093f3aa287db5b29d151ab0abfb84eb15783ff65a086192194` |
-| IranProxy-windows-x64.zip | `8b790ba4cbaa85466a2c81cc6e058c294e75e3219d9e61d27048d736ca96b783` |
-| IranProxy-Lite-arm64.apk | `a2c6afe31230cbbef7aff956abb54fce3a40c30fb5f14ac429b75b257681f11c` |
-| IranProxy-arm64.apk | `1a5f4d529e2f0c3356a474c686ee9f021fab93ae9a27304e9e3be44342ab1352` |
+| IranProxy-1.3.1-18-Windows-x64-Portable-Lite.zip | `ee11de8da455ed093f3aa287db5b29d151ab0abfb84eb15783ff65a086192194` |
+| IranProxy-1.3.1-18-Windows-x64-Portable-Full.zip | `8b790ba4cbaa85466a2c81cc6e058c294e75e3219d9e61d27048d736ca96b783` |
+| IranProxy-1.3.1-18-Windows-x64-Setup-Lite.exe | `6af5f96f6197eb5c5f61d1483a0347389e17ec65b2fb151a7dc9e87e4857ac38` |
+| IranProxy-1.3.1-18-Windows-x64-Setup-Full.exe | `810e52070f618f5fcd37b45cc043f16605a7d766bf813ac43e8562a5ceb402fd` |
+| IranProxy-1.3.1-18-Lite.apk | `a2c6afe31230cbbef7aff956abb54fce3a40c30fb5f14ac429b75b257681f11c` |
+| IranProxy-1.3.1-18-Full.apk | `1a5f4d529e2f0c3356a474c686ee9f021fab93ae9a27304e9e3be44342ab1352` |
+| IranProxy-1.3.1-18-macOS-arm64-Lite.dmg | `7a2844d5732603c085d2721921f4446861adfe04abe3a3fa7e9e089134b4afc0` |
+| IranProxy-1.3.1-18-macOS-arm64-Full.dmg | `ca59dd0fcca91297988a862144324146415419880a8972ab942b89903b5c711e` |
+| IranProxy-1.3.1-18-macOS-x86_64-Lite.dmg | `b6db2dbe324809c945117d051e32fac3c59ff37bacf3bcde11926ab7435bbccd` |
+| IranProxy-1.3.1-18-macOS-x86_64-Full.dmg | `a2822e84f902e7a53b1d1cc1d2e49015a3bffa62b4f1f42e69a8ed6ab56e83e2` |

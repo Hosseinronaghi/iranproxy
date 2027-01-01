@@ -4,7 +4,6 @@ import 'smart.dart';
 import 'session.dart';
 import 'sn.dart';
 import 'ssh.dart';
-import 'ssh_identity.dart';
 import 'dashboard.dart';
 import 'style.dart';
 import 'ovpn.dart';
@@ -713,7 +712,7 @@ class _AppState extends State<App> {
     }
   }
 
-  Future<bool> trust(J out, {bool manage = false, bool direct = true}) async {
+  Future<bool> trust(J out, {bool manage = false, J? via}) async {
     final id = sshId(out);
     final approved = s.putIfAbsent('sshPins', () => <String, dynamic>{}) as Map;
     final saved = hostKeys(approved[id]);
@@ -730,24 +729,27 @@ class _AppState extends State<App> {
       );
       return false;
     }
-    if (!manage &&
-        direct &&
-        proposed.isEmpty &&
-        (out['ip_transport'] ?? 'direct') == 'direct') {
+    if (!manage && proposed.isEmpty) {
       try {
-        proposed = [await readSshHostKey(out['server'], out['server_port'])];
+        proposed = [await engine.discoverSsh(out, via: via, pins: approved)];
       } catch (_) {
+        if (!mounted || locked) return false;
         notice(
-          t(
-            'دریافت کلید SSH ممکن نشد. آدرس، پورت و دسترسی سرور را بررسی کنید.',
-            'Could not read the SSH host key. Check server address, port and reachability.',
-          ),
+          via == null
+              ? t(
+                  'دریافت کلید SSH ممکن نشد. آدرس، پورت و نوع اتصال را بررسی کنید.',
+                  'Could not retrieve the SSH host key. Check address, port and transport.',
+                )
+              : t(
+                  'دریافت کلید SSH از طریق واسط ممکن نشد. واسط و مقصد را بررسی کنید.',
+                  'Could not retrieve the SSH key via the first hop. Check both servers.',
+                ),
         );
         return false;
       }
       if (!mounted || locked) return false;
     }
-    if (manage || proposed.isEmpty) {
+    if (manage) {
       final value = await prompt(
         t(
           'کلید عمومی میزبان از منبع معتبر (OpenSSH)',
@@ -949,17 +951,18 @@ class _AppState extends State<App> {
       engine.active = target['id'];
       engine.since = DateTime.now();
     } else {
-      for (final row in list) {
-        if (row['out']['type'] != 'ssh') continue;
-        if ((cfg['pool'] == true ? row['star'] == true : row == target) ||
-            row['id'] == cfg['via']) {
-          // Never contact a destination directly if a first hop is configured.
-          if (!await trust(
-            row['out'],
-            direct: cfg['via'] == null || row['id'] == cfg['via'],
-          ))
-            return;
-        }
+      final via = cfg['via'] == null
+          ? null
+          : list.firstWhere((v) => v['id'] == cfg['via'])['out'] as J;
+      if (via != null && cfg['pool'] == true) bad();
+      // Verify the first hop before using it, regardless of profile order.
+      if (via?['type'] == 'ssh' && !await trust(via!)) return;
+      final targets = cfg['pool'] == true
+          ? list.where((p) => p['star'] == true)
+          : [target];
+      for (final row in targets) {
+        if (row['out']['type'] == 'ssh' && !await trust(row['out'], via: via))
+          return;
       }
       // A connection plan is a snapshot made before the first SSH approval.
       // Carry the approved pins into this attempt, including a new empty vault.
@@ -2836,11 +2839,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.3.2+19',
+            applicationVersion: '1.3.3+20',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.3.2+19')),
+        const Center(child: Text('IranProxy  ·  1.3.3+20')),
       ],
     );
   }

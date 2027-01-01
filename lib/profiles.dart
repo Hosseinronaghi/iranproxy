@@ -53,6 +53,11 @@ J profile(J out, String name, String source) {
     if (map is List) map.forEach(check);
     if (map is Map)
       for (final e in map.entries) {
+        if (type == 'ssh' &&
+            identical(map, out) &&
+            e.key == 'ip_path' &&
+            e.value is String)
+          continue;
         if (e.key.toString().endsWith('_path') ||
             [
               'plugin',
@@ -539,7 +544,7 @@ Future<void> _fetchSource(
   if (agent.length > 180 || agent.contains(RegExp(r'[^\x20-\x7e]'))) bad();
   final client = HttpClient(context: context)
     ..connectionTimeout = const Duration(seconds: 8)
-    ..userAgent = agent.isEmpty ? 'IranProxy/1.3.2' : agent;
+    ..userAgent = agent.isEmpty ? 'IranProxy/1.3.3' : agent;
   try {
     final (body, headers, status) = await (() async {
       var uri = Uri.parse(source);

@@ -136,6 +136,7 @@ Future<String?> newProfile(BuildContext context, bool fa) {
                           'password',
                           'key',
                           'phrase',
+                          'pins',
                           'user',
                           'sni',
                         ]) {
@@ -208,7 +209,7 @@ Future<String?> newProfile(BuildContext context, bool fa) {
                         'رمز کلید (اختیاری)',
                         'Passphrase (optional)',
                       ),
-                    if (ssh && (method != 'direct' || keyAuth))
+                    if (ssh)
                       'pins': t(
                         'کلید عمومی میزبان (اختیاری)',
                         'Host public key (optional)',
@@ -250,10 +251,7 @@ Future<String?> newProfile(BuildContext context, bool fa) {
             FilledButton(
               onPressed: () {
                 try {
-                  final fields = {...values};
-                  if (ssh && method == 'direct' && !keyAuth)
-                    fields.remove('pins');
-                  Navigator.pop(c, compose(protocol, fields, optional && tls));
+                  Navigator.pop(c, compose(protocol, values, optional && tls));
                 } catch (_) {
                   update(
                     () => error = t(

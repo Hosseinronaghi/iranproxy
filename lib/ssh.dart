@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'vault.dart';
+import 'ssh_route.dart';
 
 Never _bad() => throw const FormatException('Invalid SSH configuration');
 String sshId(J out) => "${out['server'].toLowerCase()}:${out['server_port']}";
@@ -130,16 +131,26 @@ class SshBridges {
   final _web = <WebSocket>{};
   final _http = <HttpClient>{};
   bool _closed = false;
-  Future<J> wrap(J input, String token, {SecurityContext? context}) async {
+  Future<J> wrap(
+    J input,
+    String token, {
+    SecurityContext? context,
+    SshRoute? route,
+    bool discovery = false,
+  }) async {
     final out = {...input};
     final mode = out.remove('ip_transport') ?? 'direct';
     final String server = out['server'];
     final String name = out.remove('ip_sni') ?? server;
     final String path = out.remove('ip_path') ?? '/';
-    if (mode == 'direct') return out;
-    if (!['tls', 'ws', 'wss'].contains(mode) || _closed) _bad();
+    if (mode == 'direct' && !discovery) return out;
+    if (!['direct', 'tls', 'ws', 'wss'].contains(mode) || _closed) _bad();
     final int port = out['server_port'];
     final listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    if (_closed) {
+      await listener.close();
+      _bad();
+    }
     _listeners.add(listener);
     // A random client identification line gates this short-lived loopback adapter.
     final banner = 'SSH-2.0-IranProxy_$token';
@@ -166,14 +177,20 @@ class SshBridges {
           if (head[i] != expected[i]) return;
         }
         if (_closed) return;
-        if (mode == 'tls') {
-          final raw = await Socket.connect(server, port, timeout: timeout);
+        // The discovery adapter strips its private gate and passes the
+        // library's own SSH identification through without rewriting it.
+        if (discovery) head.removeRange(0, expected.length);
+        if (mode == 'tls' || mode == 'direct') {
+          final raw =
+              await (route?.connect(server, port) ??
+                  Socket.connect(server, port, timeout: timeout));
           tls = raw;
-          tls = await SecureSocket.secure(
-            raw,
-            host: name,
-            context: context,
-          ).timeout(timeout);
+          if (mode == 'tls')
+            tls = await SecureSocket.secure(
+              raw,
+              host: name,
+              context: context,
+            ).timeout(timeout);
           if (_closed) return;
           _sockets.add(tls);
           tls.add(head);
@@ -193,9 +210,33 @@ class SshBridges {
             ..findProxy = (_) => 'DIRECT';
           _http.add(client);
           client.connectionFactory = (uri, proxy, proxyPort) async {
-            if (uri.host.toLowerCase() != name.toLowerCase() ||
+            if (uri.scheme != (mode == 'wss' ? 'https' : 'http') ||
+                uri.host.toLowerCase() != name.toLowerCase() ||
                 uri.port != port)
               _bad();
+            if (route != null) {
+              Socket? opened;
+              var cancelled = false;
+              final future = () async {
+                final raw = opened = await route.connect(server, port);
+                try {
+                  if (_closed || cancelled) _bad();
+                  if (mode == 'ws') return raw;
+                  return await SecureSocket.secure(
+                    raw,
+                    host: name,
+                    context: context,
+                  ).timeout(timeout);
+                } catch (_) {
+                  raw.destroy();
+                  rethrow;
+                }
+              }();
+              return ConnectionTask.fromSocket(future, () {
+                cancelled = true;
+                opened?.destroy();
+              });
+            }
             if (mode == 'ws') return Socket.startConnect(server, port);
             final task = await Socket.startConnect(server, port);
             Socket? connected;
@@ -213,7 +254,8 @@ class SshBridges {
             host: name,
             port: port,
           ).replace(path: '/').resolve(path);
-          if (uri.host.toLowerCase() != name.toLowerCase() ||
+          if (uri.scheme != mode ||
+              uri.host.toLowerCase() != name.toLowerCase() ||
               uri.port != port ||
               uri.userInfo.isNotEmpty)
             _bad();

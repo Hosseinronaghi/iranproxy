@@ -1459,217 +1459,238 @@ class _AppState extends State<App> {
     if (ordering != 'default')
       filtered.sort((a, b) => compareServers(a, b, ordering));
     final desktopTable = windows && MediaQuery.sizeOf(ui).width >= 830;
-    return Column(
-      children: [
-        if (s['feeds'].isNotEmpty)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: Text(t('همه', 'All')),
-                  selected: feedGroup == null,
-                  onSelected: (_) => setState(() => feedGroup = null),
-                ),
-                for (final f in s['feeds'])
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: ChoiceChip(
-                      label: Text(feedName(f)),
-                      selected: feedGroup == f['id'],
-                      onSelected: (_) => setState(() => feedGroup = f['id']),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextFormField(
-            key: ValueKey(searchVersion),
-            focusNode: searchNode,
-            initialValue: query,
-            onChanged: (v) => setState(() => query = v),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: t(
-                'جست‌وجوی نام، پوشه یا پروتکل',
-                'Name, folder, protocol',
-              ),
-              suffixIcon: IconButton(
-                tooltip: t('فقط ستاره‌دارها', 'Favorites only'),
-                onPressed: () => setState(() => stars = !stars),
-                icon: Icon(stars ? Icons.star : Icons.star_border),
-              ),
-            ),
-          ),
-        ),
-        Wrap(
-          spacing: 2,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compact = box.maxHeight < 238;
+        return Column(
           children: [
-            PopupMenuButton<String>(
-              icon: Icon(
-                ordering == 'default'
-                    ? Icons.sort_rounded
-                    : Icons.sort_by_alpha,
-                color: ordering == 'default'
-                    ? null
-                    : Theme.of(ui).colorScheme.primary,
+            if (!compact && s['feeds'].isNotEmpty)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      label: Text(t('همه', 'All')),
+                      selected: feedGroup == null,
+                      onSelected: (_) => setState(() => feedGroup = null),
+                    ),
+                    for (final f in s['feeds'])
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(start: 8),
+                        child: ChoiceChip(
+                          label: Text(feedName(f)),
+                          selected: feedGroup == f['id'],
+                          onSelected: (_) =>
+                              setState(() => feedGroup = f['id']),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-              tooltip: t('ترتیب سرورها', 'Sort servers'),
-              initialValue: ordering,
-              onSelected: (v) => setState(() => ordering = v),
-              itemBuilder: (_) => [
-                for (final pair in {
-                  'default': t('ترتیب ورود', 'Import order'),
-                  'name': t('نام', 'Name'),
-                  'ms': t('کمترین تأخیر', 'Latency'),
-                  'score': t('پایداری و سرعت', 'Reliability and speed'),
-                }.entries)
-                  PopupMenuItem(value: pair.key, child: Text(pair.value)),
-              ],
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: compact ? 3 : 12,
+              ),
+              child: TextFormField(
+                key: ValueKey(searchVersion),
+                focusNode: searchNode,
+                initialValue: query,
+                onChanged: (v) => setState(() => query = v),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: t(
+                    'جست‌وجوی نام، پوشه یا پروتکل',
+                    'Name, folder, protocol',
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: t('فقط ستاره‌دارها', 'Favorites only'),
+                    onPressed: () => setState(() => stars = !stars),
+                    icon: Icon(stars ? Icons.star : Icons.star_border),
+                  ),
+                ),
+              ),
             ),
-            if (!online && filtered.isNotEmpty)
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.playlist_add_check),
-                tooltip: t('ویرایش گروهی نتایج', 'Edit filtered profiles'),
-                onSelected: (op) => act(() async {
-                  final count = number(filtered.length);
-                  final folder = op == 'folder'
-                      ? await prompt(t('نام پوشه', 'Folder'))
-                      : null;
-                  if (op == 'folder' && folder == null) return;
-                  if (await confirm(
-                    op == 'remove'
-                        ? t(
-                            'هر $count سرور نمایش‌داده‌شده حذف شوند؟',
-                            'Remove all $count matching profiles?',
-                          )
-                        : t(
-                            'روی $count سرور اعمال شود؟',
-                            'Apply to $count matching profiles?',
+            if (!compact)
+              Wrap(
+                spacing: 2,
+                children: [
+                  PopupMenuButton<String>(
+                    icon: Icon(
+                      ordering == 'default'
+                          ? Icons.sort_rounded
+                          : Icons.sort_by_alpha,
+                      color: ordering == 'default'
+                          ? null
+                          : Theme.of(ui).colorScheme.primary,
+                    ),
+                    tooltip: t('ترتیب سرورها', 'Sort servers'),
+                    initialValue: ordering,
+                    onSelected: (v) => setState(() => ordering = v),
+                    itemBuilder: (_) => [
+                      for (final pair in {
+                        'default': t('ترتیب ورود', 'Import order'),
+                        'name': t('نام', 'Name'),
+                        'ms': t('کمترین تأخیر', 'Latency'),
+                        'score': t('پایداری و سرعت', 'Reliability and speed'),
+                      }.entries)
+                        PopupMenuItem(value: pair.key, child: Text(pair.value)),
+                    ],
+                  ),
+                  if (!online && filtered.isNotEmpty)
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.playlist_add_check),
+                      tooltip: t(
+                        'ویرایش گروهی نتایج',
+                        'Edit filtered profiles',
+                      ),
+                      onSelected: (op) => act(() async {
+                        final count = number(filtered.length);
+                        final folder = op == 'folder'
+                            ? await prompt(t('نام پوشه', 'Folder'))
+                            : null;
+                        if (op == 'folder' && folder == null) return;
+                        if (await confirm(
+                          op == 'remove'
+                              ? t(
+                                  'هر $count سرور نمایش‌داده‌شده حذف شوند؟',
+                                  'Remove all $count matching profiles?',
+                                )
+                              : t(
+                                  'روی $count سرور اعمال شود؟',
+                                  'Apply to $count matching profiles?',
+                                ),
+                        )) {
+                          bulk(s, filtered, op, folder: folder);
+                        }
+                      }),
+                      itemBuilder: (_) =>
+                          {
+                                'star': t('ستاره‌دار کردن همه', 'Star all'),
+                                'unstar': t('برداشتن ستاره‌ها', 'Unstar all'),
+                                'folder': t('انتقال به پوشه', 'Move to folder'),
+                                'remove': t('حذف نتایج', 'Remove matches'),
+                              }.entries
+                              .map(
+                                (e) => PopupMenuItem(
+                                  value: e.key,
+                                  child: Text(e.value),
+                                ),
+                              )
+                              .toList(),
+                    ),
+                  TextButton.icon(
+                    onPressed: filtered.isEmpty
+                        ? null
+                        : () => act(() => measure(filtered)),
+                    icon: const Icon(Icons.speed),
+                    label: Text(t('تست TCP', 'TCP test')),
+                  ),
+                  TextButton(
+                    onPressed: online || filtered.isEmpty
+                        ? null
+                        : () => act(() => measure(filtered, best: true)),
+                    child: Text(t('بهترین TCP', 'Best TCP')),
+                  ),
+                ],
+              ),
+            if (!compact && desktopTable && filtered.isNotEmpty)
+              serverRow(null),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              list.isEmpty
+                                  ? Icons.dns_outlined
+                                  : Icons.search_off_rounded,
+                              size: 40,
+                              color: Theme.of(ui).colorScheme.primary,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              list.isEmpty
+                                  ? t('هنوز سروری ندارید', 'No servers yet')
+                                  : t('موردی پیدا نشد', 'No matching servers'),
+                            ),
+                            if (list.isNotEmpty)
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  query = '';
+                                  stars = false;
+                                  feedGroup = null;
+                                  searchVersion++;
+                                }),
+                                child: Text(
+                                  t('پاک کردن فیلترها', 'Clear filters'),
+                                ),
+                              )
+                            else if (!online)
+                              TextButton.icon(
+                                onPressed: () => act(() => import('paste')),
+                                icon: const Icon(Icons.content_paste),
+                                label: Text(
+                                  t(
+                                    'افزودن از کلیپ‌بورد',
+                                    'Paste from clipboard',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (c, i) {
+                        final p = filtered[i];
+                        if (desktopTable) return serverRow(p);
+                        return Card(
+                          color: p['id'] == s['selected']
+                              ? Theme.of(c).colorScheme.primaryContainer
+                              : null,
+                          margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                          child: ListTile(
+                            selected: p['id'] == s['selected'],
+                            onTap: online ? null : () => selectServer(p),
+                            leading: IconButton(
+                              icon: Icon(
+                                p['star'] ? Icons.star : Icons.star_border,
+                              ),
+                              onPressed: () => act(() {
+                                p['star'] = !p['star'];
+                              }),
+                            ),
+                            title: Text(
+                              p['name'],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              [
+                                p['out']['type'],
+                                if (p['out']['protocol'] != null)
+                                  p['out']['protocol'],
+                                if (p['group'] != null) p['group'],
+                                if (p['failure'] != null)
+                                  'Δ ${number(p['jitter'])} ms · ${number(p['failure'])}% ${t('خطا', 'failed')}',
+                                if (p['ms'] != null)
+                                  p['ms'] > 0 ? '${number(p['ms'])} ms' : '—',
+                              ].join(' · '),
+                            ),
+                            trailing: profileMenu(p),
                           ),
-                  )) {
-                    bulk(s, filtered, op, folder: folder);
-                  }
-                }),
-                itemBuilder: (_) =>
-                    {
-                          'star': t('ستاره‌دار کردن همه', 'Star all'),
-                          'unstar': t('برداشتن ستاره‌ها', 'Unstar all'),
-                          'folder': t('انتقال به پوشه', 'Move to folder'),
-                          'remove': t('حذف نتایج', 'Remove matches'),
-                        }.entries
-                        .map(
-                          (e) =>
-                              PopupMenuItem(value: e.key, child: Text(e.value)),
-                        )
-                        .toList(),
-              ),
-            TextButton.icon(
-              onPressed: filtered.isEmpty
-                  ? null
-                  : () => act(() => measure(filtered)),
-              icon: const Icon(Icons.speed),
-              label: Text(t('تست TCP', 'TCP test')),
-            ),
-            TextButton(
-              onPressed: online || filtered.isEmpty
-                  ? null
-                  : () => act(() => measure(filtered, best: true)),
-              child: Text(t('بهترین TCP', 'Best TCP')),
+                        );
+                      },
+                    ),
             ),
           ],
-        ),
-        if (desktopTable && filtered.isNotEmpty) serverRow(null),
-        Expanded(
-          child: filtered.isEmpty
-              ? Center(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          list.isEmpty
-                              ? Icons.dns_outlined
-                              : Icons.search_off_rounded,
-                          size: 40,
-                          color: Theme.of(ui).colorScheme.primary,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          list.isEmpty
-                              ? t('هنوز سروری ندارید', 'No servers yet')
-                              : t('موردی پیدا نشد', 'No matching servers'),
-                        ),
-                        if (list.isNotEmpty)
-                          TextButton(
-                            onPressed: () => setState(() {
-                              query = '';
-                              stars = false;
-                              feedGroup = null;
-                              searchVersion++;
-                            }),
-                            child: Text(t('پاک کردن فیلترها', 'Clear filters')),
-                          )
-                        else if (!online)
-                          TextButton.icon(
-                            onPressed: () => act(() => import('paste')),
-                            icon: const Icon(Icons.content_paste),
-                            label: Text(
-                              t('افزودن از کلیپ‌بورد', 'Paste from clipboard'),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: filtered.length,
-                  itemBuilder: (c, i) {
-                    final p = filtered[i];
-                    if (desktopTable) return serverRow(p);
-                    return Card(
-                      color: p['id'] == s['selected']
-                          ? Theme.of(c).colorScheme.primaryContainer
-                          : null,
-                      margin: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-                      child: ListTile(
-                        selected: p['id'] == s['selected'],
-                        onTap: online ? null : () => selectServer(p),
-                        leading: IconButton(
-                          icon: Icon(
-                            p['star'] ? Icons.star : Icons.star_border,
-                          ),
-                          onPressed: () => act(() {
-                            p['star'] = !p['star'];
-                          }),
-                        ),
-                        title: Text(
-                          p['name'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            p['out']['type'],
-                            if (p['out']['protocol'] != null)
-                              p['out']['protocol'],
-                            if (p['group'] != null) p['group'],
-                            if (p['failure'] != null)
-                              'Δ ${number(p['jitter'])} ms · ${number(p['failure'])}% ${t('خطا', 'failed')}',
-                            if (p['ms'] != null)
-                              p['ms'] > 0 ? '${number(p['ms'])} ms' : '—',
-                          ].join(' · '),
-                        ),
-                        trailing: profileMenu(p),
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+        );
+      },
     );
   }
 

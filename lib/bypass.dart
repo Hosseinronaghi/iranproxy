@@ -444,7 +444,9 @@ class _AppPickerState extends State<_AppPicker> {
       failed = false;
     });
     try {
-      final apps = await Engine.channel.invokeListMethod<dynamic>('apps');
+      final apps = await Engine.channel
+          .invokeListMethod<dynamic>('apps')
+          .timeout(const Duration(seconds: 10));
       if (!mounted) return;
       for (final entry in apps ?? []) {
         final id = entry['id'] as String;
@@ -529,7 +531,7 @@ class _AppPickerState extends State<_AppPicker> {
         child: LayoutBuilder(
           builder: (c, box) {
             final slim = box.maxHeight < 370;
-            return Column(
+            final content = Column(
               children: [
                 if (!slim)
                   Padding(
@@ -693,6 +695,11 @@ class _AppPickerState extends State<_AppPicker> {
                 ),
               ],
             );
+            if (box.maxHeight < 234)
+              return SingleChildScrollView(
+                child: SizedBox(height: 234, child: content),
+              );
+            return content;
           },
         ),
       ),

@@ -87,4 +87,10 @@ jobs:
           merge-multiple: true
           path: current
       - name: Install both old APKs and verify in-place upgrades on an Android 11 emulator
-        run: bash tool/android_upgrade.sh
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_EMULATOR_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_AVD_HOME: ${{ runner.temp }}/iranproxy-android/avd
+        run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          bash tool/android_upgrade.sh

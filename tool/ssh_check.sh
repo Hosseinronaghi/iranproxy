@@ -2,10 +2,11 @@
 # Disposable loopback test only. No user credentials, shell access or external traffic.
 set -euo pipefail
 umask 077
-export SSH_LAB="$(mktemp -d)"
+export SSH_LAB="$(mktemp -d "$HOME/.ip-lab.XXXXXXXX")"
 d="$SSH_LAB"
 cleanup(){
-  if [[ -f "$d/pid" ]]; then sudo kill "$(cat "$d/pid")" || true; fi
+  if [[ -f "$d/pid" ]]; then sudo kill "$(sudo cat "$d/pid")" || true; fi
+  if [[ -f "$d/log" ]]; then sudo tail -25 "$d/log"; fi
   rm -rf "$d"
 }
 trap cleanup EXIT

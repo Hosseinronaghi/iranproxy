@@ -151,7 +151,7 @@ void main() {
         'stdin',
       ]);
       proc.stdout.drain<void>();
-      proc.stderr.drain<void>();
+      proc.stderr.transform(utf8.decoder).listen(print);
       addTearDown(() async {
         proc.kill();
         await proc.exitCode;

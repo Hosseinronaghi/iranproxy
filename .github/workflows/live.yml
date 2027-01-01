@@ -1,0 +1,54 @@
+name: Check deployed bilingual downloads
+on:
+  push:
+    branches: [maintenance/bilingual-134]
+    paths: ['.github/workflows/live.yml']
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compare both live languages with the tested build and check public release links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,re,subprocess,time
+          from pathlib import Path
+          site='https://hosseinronaghi.github.io/iranproxy/'
+          def fetch(url):
+              return subprocess.check_output(['curl','-fsSL','--max-time','20','--retry','2',url])
+          release=json.loads(subprocess.check_output(['gh','api','repos/Hosseinronaghi/iranproxy/releases/tags/v1.3.3']))
+          assert not release['draft'] and not release['prerelease']
+          files={a['browser_download_url'] for a in release['assets'] if a['name'].endswith(('.zip','.exe','.dmg','.apk')) and 'Components' not in a['name']}
+          files={f for f in files if not f.endswith('.apk')}
+          android=json.loads(subprocess.check_output(['gh','api','repos/Hosseinronaghi/iranproxy/releases/tags/v1.3.4']))
+          assert not android['draft'] and not android['prerelease']
+          files.update(a['browser_download_url'] for a in android['assets'] if a['name'].endswith('.apk'))
+          assert len(files)==10
+          import hashlib
+          sums=fetch(next(a['browser_download_url'] for a in android['assets'] if a['name']=='SHA256SUMS.txt')).decode().splitlines()
+          for a in android['assets']:
+              if not a['name'].endswith('.apk'): continue
+              assert a['browser_download_url'] in files
+              b=subprocess.check_output(['curl','-fsSL','--proto','=https','--max-time','90','--retry','2',a['browser_download_url']])
+              digest=hashlib.sha256(b).hexdigest()
+              assert len(b)==a['size'] and 'sha256:'+digest==a['digest']
+              assert digest+'  '+a['name'] in sums
+              print('Verified APK',a['name'],digest,flush=True)
+          for name in ['index.html','en/index.html','policies.html','en/policies.html','style.css','theme.js']:
+              url=site+name.replace('index.html','')
+              for trial in range(4):
+                  actual=fetch(url+('?v=134' if name.endswith(('.css','.js')) else '?release=134'))
+                  if actual==Path(name).read_bytes(): break
+                  time.sleep(6)
+              assert actual==Path(name).read_bytes(),url
+              if name.endswith('index.html'):
+                  assert set(re.findall(r'<a href="([^"]+)" class="file"',actual.decode()))==files
+              print('Verified',url,flush=True)
+          PY

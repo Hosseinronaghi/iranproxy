@@ -9,6 +9,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\windows\runner\resources\app_icon.ico
 OutputDir=..
 OutputBaseFilename=IranProxy-Setup-x64
 UninstallDisplayIcon={app}\iranproxy.exe

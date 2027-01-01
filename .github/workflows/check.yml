@@ -20,7 +20,8 @@ jobs:
           cache: true
       - run: python3 tool/prepare.py test
       - run: flutter pub get --enforce-lockfile
-      - run: dart analyze lib test
+      - run: dart run tool/icons.dart
+      - run: dart analyze lib test tool/icons.dart
       - run: bash tool/ssh_check.sh
   build:
     if: github.ref == 'refs/heads/main'
@@ -47,6 +48,7 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
       - run: python tool/prepare.py ${{ matrix.target }}
       - run: flutter pub get --enforce-lockfile
+      - run: dart run tool/icons.dart ${{ matrix.target }}
       - if: matrix.target == 'android'
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm64 --split-debug-info=build/symbols

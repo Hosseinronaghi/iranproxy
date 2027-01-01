@@ -730,17 +730,13 @@ class _AppState extends State<App> {
           return Scaffold(
             appBar: AppBar(
               leading: Center(
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: Theme.of(c).colorScheme.primary,
-                  ),
-                  child: Icon(
-                    Icons.hub_outlined,
-                    color: Theme.of(c).colorScheme.onPrimary,
-                    size: 22,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.asset(
+                    'assets/dove.png',
+                    width: 38,
+                    height: 38,
+                    filterQuality: FilterQuality.high,
                   ),
                 ),
               ),

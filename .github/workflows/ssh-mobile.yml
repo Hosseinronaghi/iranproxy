@@ -22,7 +22,11 @@ jobs:
       - name: Build a test-only Android x64 client with the same VPN service
         run: |
           set -eu
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null
+          for t in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null && break
+            sleep 4
+          done
+          test -x "$ANDROID_HOME/ndk/28.2.13676358/ndk-build"
           python tool/prepare.py android
           flutter pub get --enforce-lockfile
           dart run tool/icons.dart android

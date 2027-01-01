@@ -81,7 +81,7 @@ class MainActivity: FlutterFragmentActivity() {
                 "stop" -> {
                     pending?.second?.error("cancelled","Cancelled",null)
                     pending=null
-                    Tunnel.requestStop(this,result)
+                    Tunnel.requestStop(result)
                 }
                 "stats" -> result.success(when { !Tunnel.running -> null; Tunnel.blocked -> listOf(-1L,0L,0L,0L); else -> TProxyService.TProxyGetStats().toList() })
                 else -> result.notImplemented()
@@ -107,12 +107,17 @@ class Tunnel:VpnService(){
         @Volatile var running=false
         @Volatile var stopping=false
         private val stopWaiters=mutableListOf<MethodChannel.Result>()
-        fun requestStop(context:android.content.Context,result:MethodChannel.Result){
+        // Access to the service and method-channel results stays on the main looper.
+        private var current:Tunnel?=null
+        fun requestStop(result:MethodChannel.Result){
             if(stopping){stopWaiters.add(result);return}
             stopping=true
             running=false
             stopWaiters.add(result)
-            if(!context.stopService(Intent(context,Tunnel::class.java)))finishStop(true)
+            val service=current
+            if(service!=null) service.shutdown()
+            else if(reply==null) finishStop(true)
+            // A service being launched will see stopping in onStartCommand.
         }
         fun finishStop(ok:Boolean){
             running=false
@@ -178,8 +183,15 @@ class Tunnel:VpnService(){
     private var core:java.lang.Process?=null
     private var started=false
     @Volatile private var closing=false
+    override fun onCreate(){
+        super.onCreate()
+        current=this
+    }
     override fun onStartCommand(i:Intent?,flags:Int,id:Int):Int{
-        if(stopping||i==null||i.action=="stop"||!i.hasExtra("json")){stopping=true;running=false;closing=true;stopSelf();return START_NOT_STICKY}
+        if(stopping||closing||i==null||i.action=="stop"||!i.hasExtra("json")){
+            shutdown()
+            return START_NOT_STICKY
+        }
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("vpn","IranProxy",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,1,Intent(this,Tunnel::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
@@ -256,15 +268,26 @@ class Tunnel:VpnService(){
                                     .setContentTitle("IranProxy • Traffic blocked").setOngoing(true)
                                     .addAction(Notification.Action.Builder(null,"Disconnect",stop).build()).build())
                             }
-                        }else stopSelf()
+                        }else mainThread.post { shutdown() }
                     }
                 },1,1,java.util.concurrent.TimeUnit.SECONDS)
-            }catch(e:Throwable){complete(false);stopSelf()}
+            }catch(e:Throwable){mainThread.post { shutdown() }}
         }
         return START_NOT_STICKY
     }
-    override fun onRevoke(){closing=true;stopping=true;running=false;stopSelf()}
-    override fun onDestroy(){
+    override fun onRevoke(){ mainThread.post { shutdown() } }
+    private var destroyed=false
+    private var cleaned:Boolean?=null
+    private fun finishIfReady(){
+        val ok=cleaned ?: return
+        if(!destroyed || current!==this) return
+        current=null
+        finishStop(ok)
+    }
+    // Android can keep the service bound while the VPN descriptor is open.
+    // Release the tunnel before waiting for onDestroy, on every stop path.
+    private fun shutdown(){
+        if(closing) return
         closing=true
         stopping=true
         running=false
@@ -289,9 +312,18 @@ class Tunnel:VpnService(){
                 }
             }.onFailure { ok=false }
             runCatching { File(cacheDir,"tunnel.yml").delete() }
-            Handler(Looper.getMainLooper()).post { finishStop(ok) }
+            mainThread.post {
+                cleaned=ok
+                finishIfReady()
+            }
         }
         worker.shutdown()
+        if(!destroyed) stopSelf()
+    }
+    override fun onDestroy(){
+        destroyed=true
+        shutdown()
         super.onDestroy()
+        finishIfReady()
     }
 }

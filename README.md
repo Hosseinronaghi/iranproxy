@@ -8,13 +8,13 @@ Windows v1.3.3 is unsigned. The project is seeking SignPath Foundation support f
 
 [English website](https://hosseinronaghi.github.io/iranproxy/en/) · [وب‌سایت ایران‌پروکسی](https://hosseinronaghi.github.io/iranproxy/) · [انتخاب نسخه و دانلود](https://hosseinronaghi.github.io/iranproxy/#downloads) · [راهنمای شروع](https://hosseinronaghi.github.io/iranproxy/#guide)
 
-**[دریافت ایران‌پروکسی ۱٫۳٫۳ (بیلد ۲۰)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.3)** | Android arm64, Windows x64, macOS
+**[اندروید ۱٫۳٫۴ · بیلد ۲۱](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.4)** · [ویندوز و مک ۱٫۳٫۳](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.3)
 
 جلوگیری از نشت ترافیک در همهٔ شرایط شبکه تضمین نمی‌شود. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
 
 برای افزودن سرور، دکمهٔ + را بزنید. لینک، متن چندخطی، فایل، تصویر QR یا اشتراک HTTPS را انتخاب کنید. در صفحهٔ سرورها، یک مورد را انتخاب و دکمهٔ اتصال را لمس کنید. آزمون TCP فقط دسترسی به پورت را می‌سنجد. حالت انتخاب خودکار به ۲ تا ۲۰ سرور ستاره‌دار نیاز دارد و درخواست آزمایشی به www.gstatic.com می‌فرستد.
 
-[دانلود مستقیم هر دو ویرایش و اطلاعات انتشار](docs/v1.3.3.md) · [راهنمای نسخهٔ پرتابل ویندوز و به‌روزرسانی اندروید](docs/portable-fa.md)
+[راهنمای اندروید ۱٫۳٫۴](docs/v1.3.4.md) · [دانلود ویندوز و مک](docs/v1.3.3.md) · [راهنمای نسخهٔ پرتابل ویندوز و به‌روزرسانی اندروید](docs/portable-fa.md)
 
 [راهنمای اتصال هوشمند، دامنهٔ محافظ و ارتقای اندروید](docs/build17-fa.md)
 
@@ -36,11 +36,11 @@ Windows v1.3.3 is unsigned. The project is seeking SignPath Foundation support f
 
 In Lite and Full, leave the host key blank for automatic discovery on direct, TLS, WS and WSS connections. Supply any SNI or WebSocket path required by your provider. The discovery exchange stops before account authentication. Compare the fingerprint with your provider before approving it. When a first hop is configured, IranProxy verifies any SSH first hop before using it to reach the final host. Discovery never retries the destination directly if the first hop fails. The actual SSH session checks the saved key. A server that only permits public-key authentication still requires a client key.
 
-### Android VPN · وب‌گردی
+### Android VPN · 1.3.4+21
 
-اگر آزمون پروکسی موفق است ولی مرورگر کار نمی‌کند، پس از قطع اتصال، مسیریابی برنامه‌ها را بررسی کنید. «DNS سازگار با پروکسی» به‌صورت پیش‌فرض نام مقصد را به پروکسی می‌دهد. DNS هوشمند، DNS رمزگذاری‌شده و قواعد مسیریابی IP مقدم‌اند. این گزینه برای OpenVPN یا WireGuard نیست. پس از تغییر تنظیمات دوباره وصل شوید.
+در تنظیمات ← حالت اتصال، «کلاسیک» یک سرور را با MTU برابر ۱۴۰۰ به کار می‌گیرد. انتخاب خودکار، پروفایل شبکه، Smart DNS و DNS مجازی در این حالت متوقف می‌شوند و تنظیماتشان حفظ می‌شود. با انتخاب «پیشرفته» دوباره در دسترس هستند. برای تغییر حالت ابتدا اتصال را قطع کنید. اگر آزمون پروکسی موفق است اما سایت‌ها باز نمی‌شوند، مسیریابی مرورگر را هم بررسی کنید.
 
-The in-app check tests the proxy, not the browser’s VPN route. Compatible DNS on Android uses local address mappings and passes destination names to the proxy. Explicit DNS settings and IP rules take precedence. Disconnect before changing settings, then reconnect.
+Select Classic in Settings for a single server with MTU 1400. Advanced retains automatic routing, per-network settings and Compatible DNS. On upgrade, users with explicit automation or mapped DNS keep Advanced. Disconnect before switching modes. The in-app check tests the proxy separately from browser routing.
 
 ## 1.2.0+15 • SSH, subscriptions and disconnect
 
@@ -101,13 +101,13 @@ Only import profiles from trusted providers. The app may omit unsupported transp
 
 Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-core](https://github.com/XTLS/Xray-core), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and the Flutter packages in pubspec.lock. See the [component sources and notices](docs/components.md) for this release. Review distribution terms before redistributing binaries.
 
-## Platform notes for 1.3.3
+## Android 1.3.4 and desktop 1.3.3
 
 The dashboard adapts to compact and wide layouts. QR camera import is enabled on Android and macOS. A device authentication gate can be enabled in Settings. Feed intervals are configured by tapping a feed. Active automatic refresh is limited to a running, disconnected app. Three TCP attempts produce a failure ratio and latency variation, not a packet loss measurement. The sing-box download check is opt-in and reads up to approximately 2 MiB from a user-supplied HTTPS file.
 
 Import a trusted self-contained .ovpn file with embedded CA using + and File. The Android build includes openvpn_flutter 2.0.2 and its OpenVPN engine, including in Lite. Windows and macOS require OpenVPN Connect installed. Desktop handoff writes an unencrypted temporary profile under the app support directory for installed builds or the system temporary directory for Windows portable builds. The app attempts to delete it immediately on failure or after 90 seconds on success. Startup retries cleanup of stale transfers after an interrupted session. OpenVPN Connect manages its imported copy. OpenVPN uses its own routes and DNS. Do not import untrusted files. External scripts, referenced files, and unsupported options are rejected. The UI does not report a desktop handoff as an active tunnel.
 
-Lite omits Xray on all platforms. Android Lite and Full share the application ID, release certificate and version code. Install one edition at a time. Both signed build 20 packages passed in-place installation over their respective build 18 packages on an Android 11 emulator. Build 16 used a different key. Export an encrypted backup before removing any older build. Keep the signing key and passwords outside the repository. The distribution workflow checks the pinned public certificate in `tool/android-cert.sha256`.
+Lite omits Xray on all platforms. Android Lite and Full share the application ID, release certificate and version code. Install one edition at a time. Both signed build 21 packages passed in-place installation over their respective build 20 packages on an Android 11 emulator. Build 16 used a different key. Export an encrypted backup before removing any older build. Keep the signing key and passwords outside the repository. The distribution workflow checks the pinned public certificate in `tool/android-cert.sha256`.
 
 Windows offers per-user installers and separate Lite and Full portable ZIPs. Use a fresh writable folder for each ZIP. To upgrade a portable copy, exit the app and copy only `UserData` into the new folder beside `iranproxy.exe`. To switch PCs, move the whole folder after exiting and unlock it with the same password. See the [transfer guide](docs/portable-fa.md). The Windows executable has no Authenticode signature. Choose the macOS DMG for your CPU. The macOS build uses ad hoc signing and has no Apple notarization. Physical device handoff and leak testing remain open.
 
@@ -115,6 +115,6 @@ OpenVPN plugin source and licensing: https://pub.dev/packages/openvpn_flutter/ve
 
 ## License
 
-Copyright © IranProxy contributors. The original IranProxy source and build scripts, including those in v1.3.3, are free software. You may redistribute and modify them under the GNU General Public License, version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only). They are distributed without warranty. See the [full license](LICENSE). Third-party code, fonts, tools and assets retain their [respective licenses and notices](docs/components.md).
+Copyright © IranProxy contributors. The original IranProxy source and build scripts, including those in v1.3.4, are free software. You may redistribute and modify them under the GNU General Public License, version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only). They are distributed without warranty. See the [full license](LICENSE). Third-party code, fonts, tools and assets retain their [respective licenses and notices](docs/components.md).
 
 کد اصلی ایران‌پروکسی و اسکریپت‌های ساخت آن تحت مجوز عمومی گنو، فقط نسخهٔ سوم، منتشر می‌شوند. مجوز و حقوق اجزای دیگر محفوظ است.

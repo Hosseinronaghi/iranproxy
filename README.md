@@ -1,5 +1,7 @@
 # IranProxy
 
+[وب‌سایت ایران‌پروکسی](https://hosseinronaghi.github.io/iranproxy/) · [انتخاب نسخه و دانلود](https://hosseinronaghi.github.io/iranproxy/#downloads) · [راهنمای شروع](https://hosseinronaghi.github.io/iranproxy/#guide)
+
 **[دریافت ایران‌پروکسی ۱٫۳٫۱ (بیلد ۱۸)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1)** | Android arm64, Windows x64, macOS
 
 جلوگیری از نشت ترافیک در همهٔ شرایط شبکه تضمین نمی‌شود. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.

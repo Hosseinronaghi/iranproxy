@@ -23,7 +23,8 @@ void main() {
         'shadowsocks',
       ]) {
         final out = <String, dynamic>{'type': type};
-        expect(useMappedDns({}, out), isTrue);
+        expect(useMappedDns({}, out), isFalse);
+        expect(useMappedDns({'classicAndroid': false}, out), isTrue);
         for (final state in <J>[
           {'doh': true},
           {'smartDns': true},
@@ -31,14 +32,40 @@ void main() {
           {'iranList': true},
           {'networks': '10.0.0.0/8'},
         ]) {
-          expect(useMappedDns(state, out), isFalse);
+          expect(useMappedDns({'classicAndroid': false, ...state}, out), isFalse);
         }
       }
       for (final type in ['openvpn', 'wireguard']) {
-        expect(useMappedDns({}, {'type': type}), isFalse);
+        expect(useMappedDns({'classicAndroid': false}, {'type': type}), isFalse);
       }
     },
   );
+  test('Classic skips automation without dropping saved policy or pins', () {
+    final s = <String, dynamic>{
+      'classicAndroid': true, 'selected': 'one', 'perNetwork': true,
+      'smartDns': true, 'smart': true, 'failover': true, 'pool': true,
+      'mappedDns': true, 'kill': true, 'doh': true, 'via': 'hop',
+      'sshPins': {'host:22': ['pin']},
+    };
+    final plan = androidPlan(s);
+    for(final key in ['perNetwork','smartDns','smart','pool','failover','mappedDns']) {
+      expect(plan[key], isFalse);
+      expect(s[key], isTrue);
+    }
+    for(final key in ['selected','kill','doh','via','sshPins']) {
+      expect(plan[key], s[key]);
+    }
+    expect(androidPlan(plan), plan);
+    expect(androidPlan({...s,'classicAndroid':false})['perNetwork'], isTrue);
+    expect(androidPlan({'appMode':'only','exclude':'org.example.app'})['appMode'], 'only');
+  });
+  test('Android upgrade keeps opted-in automation and explicit DNS settings', () {
+    expect(classicAndroid({}), isTrue);
+    for(final key in ['perNetwork','smartDns','smart','pool','mappedDns']) {
+      expect(classicAndroid({key:true}), isFalse);
+    }
+    expect(androidPlan({'doh':true, 'resolver':'tls'})['resolver'], 'tls');
+  });
   const local = '127.0.0.1';
   const ports = {'direct': 31485, 'tls': 31490, 'ws': 31491, 'wss': 31492};
   final lab = Platform.environment['SSH_LAB'];

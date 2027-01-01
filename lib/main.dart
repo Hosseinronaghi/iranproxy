@@ -150,7 +150,12 @@ class _AppState extends State<App> {
   String? get smartName =>
       online && monitor != null ? monitor!.rows[monitor!.index]['name'] : null;
   J? runningPlan;
-  J get plan => online && runningPlan != null ? runningPlan! : s;
+  bool get classic => android && classicAndroid(s);
+  J get plan => online && runningPlan != null
+      ? runningPlan!
+      : classic
+      ? androidPlan(s)
+      : s;
   J? get activeRow =>
       list.where((p) => p['id'] == plan['selected']).firstOrNull;
   bool stopping = false;
@@ -1210,7 +1215,7 @@ class _AppState extends State<App> {
     final mode = ov
         ? 'OpenVPN · ${p?['out']['protocol']}'
         : android
-        ? 'Android VPN'
+        ? (classic ? t('کلاسیک · VPN', 'Classic · VPN') : 'Android VPN')
         : x
         ? 'SOCKS5 · 127.0.0.1:2080'
         : '${s['mode'].toUpperCase()} · 127.0.0.1:2080';
@@ -1622,8 +1627,8 @@ class _AppState extends State<App> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               child: Text(
                 t(
-                  'آزمون پروکسی موفق بود. اگر سایت باز نمی‌شود، در «مسیریابی» فهرست برنامه‌ها و در تنظیمات «DNS سازگار» را بررسی کنید.',
-                  'The proxy responded. If sites still fail, check app routing and Compatible DNS in Settings.',
+                  'اگر سایت باز نمی‌شود، فهرست برنامه‌ها را در مسیریابی بررسی کنید. برای مقایسه، بعد از قطع، حالت اتصال را در تنظیمات تغییر دهید.',
+                  'If sites fail, check app routing. Disconnect to compare connection modes in Settings.',
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -2460,7 +2465,7 @@ class _AppState extends State<App> {
   Widget toggle(String key, String f, String e, {bool disable = false}) =>
       SwitchListTile(
         title: Text(t(f, e)),
-        value: s[key] == true && !(key == 'pool' && s['smart'] == true),
+        value: s[key] == true && !(key == 'pool' && (classic || s['smart'] == true)),
         onChanged: online || disable
             ? null
             : (v) => act(() {
@@ -2510,6 +2515,35 @@ class _AppState extends State<App> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
+        if (android)
+          settingGroup(Icons.bolt_rounded, t('حالت اتصال', 'Connection mode'), [
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(value: true, label: Text(t('کلاسیک', 'Classic'))),
+                ButtonSegment(value: false, label: Text(t('پیشرفته', 'Advanced'))),
+              ],
+              selected: {classic},
+              onSelectionChanged: online || busy
+                  ? null
+                  : (v) => act(() {
+                      s['classicAndroid'] = v.single;
+                    }),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              classic
+                  ? t(
+                      'سرور انتخابی با MTU ۱۴۰۰. انتخاب خودکار، پروفایل شبکه، DNS هوشمند و DNS مجازی تا بازگشت به حالت پیشرفته متوقف می‌شوند. مسیریابی و محافظ فعال می‌مانند.',
+                      'Selected server, MTU 1400. Auto selection, network profiles, Smart DNS and mapped DNS pause until you return to Advanced. Routing and guard settings still apply.',
+                    )
+                  : t(
+                      'تنظیمات هوشمند و DNS سازگار با پروکسی در دسترس‌اند. MTU تونل ۱۲۸۰ است.',
+                      'Smart controls and Compatible DNS are available. Tunnel MTU is 1280.',
+                    ),
+            ),
+            if (online)
+              Text(t('برای تغییر حالت ابتدا قطع کنید.', 'Disconnect to change mode.')),
+          ]),
         settingGroup(Icons.lock_outline, t('حریم خصوصی', 'Privacy'), [
           if (portable case final storage?) ...[
             ListTile(
@@ -2705,7 +2739,7 @@ class _AppState extends State<App> {
             'pool',
             'انتخاب خودکار بین ۲ تا ۲۰ ستاره‌دار با تست Google هر ۳ دقیقه',
             'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
-            disable: x || s['smart'] == true,
+            disable: x || classic || s['smart'] == true,
           ),
           ListTile(
             leading: const Icon(Icons.call_split_rounded),
@@ -2714,7 +2748,7 @@ class _AppState extends State<App> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => go(3),
           ),
-          if (android)
+          if (android && !classic)
             SwitchListTile(
               title: Text(t('DNS سازگار با پروکسی', 'Compatible DNS')),
               subtitle: Text(
@@ -2734,9 +2768,9 @@ class _AppState extends State<App> {
             'doh',
             'رمزگذاری درخواست‌های DNS پورت ۵۳',
             'Encrypt port 53 DNS queries',
-            disable: x || s['smartDns'] == true,
+            disable: x || (!classic && s['smartDns'] == true),
           ),
-          if (!x && s['doh'] == true && s['smartDns'] != true)
+          if (!x && s['doh'] == true && (classic || s['smartDns'] != true))
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: s['resolver'] ?? 'https',
@@ -2864,11 +2898,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.3.3+20',
+            applicationVersion: '1.3.4+21',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.3.3+20')),
+        const Center(child: Text('IranProxy  ·  1.3.4+21')),
       ],
     );
   }

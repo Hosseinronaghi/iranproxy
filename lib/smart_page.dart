@@ -10,12 +10,13 @@ extension SmartSettings on _AppState {
   Future<J> connectionPlan() async {
     dnsResult = null;
     currentNetwork = 'other';
-    if (s['perNetwork'] != true) return {...s};
+    final base = android ? androidPlan(s) : {...s};
+    if (base['perNetwork'] != true) return base;
     currentNetwork = await detectNetwork().timeout(
       const Duration(seconds: 6),
       onTimeout: () => 'other',
     );
-    return networkState(s, currentNetwork, lite: widget.lite);
+    return networkState(base, currentNetwork, lite: widget.lite);
   }
 
   Future<void> domesticEditor(bool update) async {
@@ -57,7 +58,7 @@ extension SmartSettings on _AppState {
       );
       result.add(networkName(net));
       if (!wasOnline) {
-        if (s['perNetwork'] == true) {
+        if (plan['perNetwork'] == true) {
           try {
             networkState(s, net, lite: widget.lite);
             result.add(
@@ -229,8 +230,8 @@ extension SmartSettings on _AppState {
           'Rank 2–20 favorites by HTTPS success, latency and jitter via Google and Cloudflare. Replaces URL Test and first hop.',
         ),
       ),
-      value: s['smart'] == true,
-      onChanged: online || x
+      value: !classic && s['smart'] == true,
+      onChanged: online || x || classic
           ? null
           : (v) => act(() {
               s['smart'] = v;
@@ -242,7 +243,7 @@ extension SmartSettings on _AppState {
               }
             }),
     ),
-    if (s['smart'] == true)
+    if (!classic && s['smart'] == true)
       SwitchListTile(
         title: const Text('Smart Failover'),
         subtitle: Text(
@@ -258,7 +259,8 @@ extension SmartSettings on _AppState {
                 s['failover'] = v;
               }),
       ),
-    ExpansionTile(
+    if (!classic)
+      ExpansionTile(
       leading: const Icon(Icons.wifi_rounded),
       title: Text(t('پروفایل شبکه', 'Network profiles')),
       subtitle: Text(
@@ -328,8 +330,8 @@ extension SmartSettings on _AppState {
           'Before connecting, time direct example.org checks to Cloudflare and Google. Tunnel DNS uses HTTPS.',
         ),
       ),
-      value: s['smartDns'] == true,
-      onChanged: online || x
+      value: !classic && s['smartDns'] == true,
+      onChanged: online || x || classic
           ? null
           : (v) => act(() {
               s['smartDns'] = v;

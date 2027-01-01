@@ -544,7 +544,7 @@ Future<void> _fetchSource(
   if (agent.length > 180 || agent.contains(RegExp(r'[^\x20-\x7e]'))) bad();
   final client = HttpClient(context: context)
     ..connectionTimeout = const Duration(seconds: 8)
-    ..userAgent = agent.isEmpty ? 'IranProxy/1.3.3' : agent;
+    ..userAgent = agent.isEmpty ? 'IranProxy/1.3.4' : agent;
   try {
     final (body, headers, status) = await (() async {
       var uri = Uri.parse(source);

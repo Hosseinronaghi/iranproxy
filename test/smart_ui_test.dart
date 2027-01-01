@@ -62,6 +62,13 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        if (os == TargetPlatform.android) {
+          await tap(lite ? 'پیشرفته' : 'Advanced');
+          expect(s['classicAndroid'], false);
+          await tap(lite ? 'کلاسیک' : 'Classic');
+          expect(s['classicAndroid'], true);
+          await tap(lite ? 'پیشرفته' : 'Advanced');
+        }
         await tap('Kill Switch');
         expect(s['kill'], true);
         await tap('Smart Connect');

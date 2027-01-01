@@ -16,9 +16,31 @@ String token() => List.generate(
   24,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
+// Upgrade without silently changing a saved automatic route. Only suspend
+// automation for this attempt. Preserve app policy, direct rules, upstream,
+// explicitly configured resolvers, locked routes and SSH host verification.
+const _automation = ['pool', 'smart', 'failover', 'perNetwork', 'smartDns'];
+
+bool classicAndroid(J state) =>
+    state['classicAndroid'] as bool? ??
+    (state['mappedDns'] != true && !_automation.any((key) => state[key] == true));
+
+J androidPlan(J state) {
+  final classic = classicAndroid(state);
+  return {
+    ...state,
+    'classicAndroid': classic,
+    if (classic) ...{
+      for (final key in _automation) key: false,
+      'mappedDns': false,
+    },
+  };
+}
+
 // The TUN adapter can hand domain names to SOCKS directly. This avoids
 // requiring UDP/53 on the upstream. Preserve explicit resolvers and IP routes.
 bool useMappedDns(J state, J out) =>
+    !classicAndroid(state) &&
     state['mappedDns'] != false &&
     state['doh'] != true &&
     state['smartDns'] != true &&
@@ -401,7 +423,7 @@ class Engine {
     closeBridges();
     bridges = SshBridges();
     try {
-      await _start(p, state);
+      await _start(p, Platform.isAndroid ? androidPlan(state) : state);
     } catch (_) {
       closeBridges();
       rethrow;
@@ -521,6 +543,7 @@ class Engine {
         'port': port,
         'password': password,
         'xray': x,
+        'classic': classicAndroid(state),
         'mappedDns': useMappedDns(state, p['out']),
         'exclude': apps.names.join(','),
         'allow': apps.only,

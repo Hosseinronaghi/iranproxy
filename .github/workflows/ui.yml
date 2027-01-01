@@ -1,0 +1,69 @@
+name: Signed Android package through system VPN
+on:
+  push:
+    branches: [development/arm64-api36-21]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  signed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53206991829
+          pattern: IranProxy-Android*
+          merge-multiple: true
+          path: current
+      - name: Test SSH in installed Android application
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_EMULATOR_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_AVD_HOME: ${{ runner.temp }}/iranproxy-android/avd
+        run: |
+          set -euo pipefail
+          python -m pip install asyncssh==2.22.0
+          mkdir -p "$ANDROID_AVD_HOME"
+          sed '/^sdktools=/,$d' tool/android_upgrade.sh > boot.sh
+          sed -i "s/android-30/android-36/g" boot.sh
+          source boot.sh
+          python -u tool/vpn_fixture.py &
+          fixture=$!
+          trap 'device logcat -d -b crash | tail -65; device logcat -d | grep -Ei "flutter|iranproxy|arm64|libndk|nativebridge" | tail -46; kill "$fixture" "$emu" || true' EXIT
+          source tool/probe.sh
+          sleep 10
+          device shell wm size 1080x2280
+          device shell wm density 400
+          for variant in Lite Full; do
+            export EDITION=$variant
+            file=IranProxy-Lite-arm64.apk
+            if [ "$variant" = Full ]; then file=IranProxy-arm64.apk; fi
+            "$sdktools/apksigner" verify --print-certs "current/$file" > cert.txt
+            actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' cert.txt | sort -u)
+            test "$actual" = "$(cat tool/android-cert.sha256)"
+            sha256sum "current/$file"
+            device install "current/$file"
+            device shell appops set "$pkg" ACTIVATE_VPN allow
+            device logcat -c
+            device shell wm size
+            device shell am start -W -n "$pkg/.MainActivity"
+            sleep 7
+            device shell pidof "$pkg" || { device shell am start -W -n "$pkg/.MainActivity"; sleep 8; device shell pidof "$pkg"; }
+            python tool/drive.py
+            device shell 'ifconfig tun0; dumpsys connectivity | grep tun0' |tee network || true
+            grep -q 'MTU:1400' network
+            stream 192.0.2.1
+            site
+            device uninstall "$pkg"
+          done
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-screen
+          path: images
+          retention-days: 1

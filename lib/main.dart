@@ -1,3 +1,5 @@
+import 'sn.dart';
+import 'ssh.dart';
 import 'dashboard.dart';
 import 'ovpn.dart';
 import 'package:local_auth/local_auth.dart';
@@ -149,6 +151,7 @@ class _AppState extends State<App> {
 
   @override
   void dispose() {
+    engine.closeBridges();
     engine.ovpn.dispose();
     timer.cancel();
     listener.dispose();
@@ -222,6 +225,7 @@ class _AppState extends State<App> {
       final data = await engine.traffic().timeout(const Duration(seconds: 3));
       if (!mounted || busy) return;
       if (data == null && Platform.isAndroid) {
+        engine.closeBridges();
         engine.active = null;
         engine.since = null;
       }
@@ -276,7 +280,7 @@ class _AppState extends State<App> {
             child: Text(t('لغو', 'Cancel')),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(c, value.trim()),
+            onPressed: () => Navigator.pop(c, secret ? value : value.trim()),
             child: Text(t('تأیید', 'OK')),
           ),
         ],
@@ -288,7 +292,7 @@ class _AppState extends State<App> {
       await showDialog<bool>(
         context: ui,
         builder: (c) => AlertDialog(
-          content: Text(message),
+          content: SingleChildScrollView(child: SelectableText(message)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c),
@@ -381,13 +385,31 @@ class _AppState extends State<App> {
         final np = parse(v).$1.single;
         if (list.any((x) => x != p && x['id'] == np['id'])) bad();
         if (s['selected'] == p['id']) s['selected'] = np['id'];
+        if (s['via'] == p['id']) s['via'] = np['id'];
         p.addAll({'out': np['out'], 'id': np['id'], 'source': np['source']});
       case 'delete':
         if (await confirm(t('این سرور حذف شود؟', 'Remove this profile?'))) {
           list.remove(p);
           merge(s, []);
         }
+      case 'host':
+        await trust(p['out'], manage: true);
       case 'share':
+        final o = p['out'] as J;
+        final share =
+            o['type'] == 'ssh' &&
+                (o['ip_transport'] ?? 'direct') == 'direct' &&
+                !o.containsKey('client_version') &&
+                !o.containsKey('cipher') &&
+                !o.containsKey('mac') &&
+                !o.containsKey('kex_algorithm') &&
+                !(o.containsKey('password') && o.containsKey('private_key'))
+            ? writeSn({
+                ...o,
+                if (s['sshPins']?[sshId(o)] != null)
+                  'host_key': s['sshPins'][sshId(o)],
+              }, p['name'])
+            : p['source'] as String;
         if (!await confirm(
           t(
             'کد شامل اطلاعات محرمانهٔ اتصال است. نمایش داده شود؟',
@@ -400,15 +422,22 @@ class _AppState extends State<App> {
           context: ui,
           builder: (c) => AlertDialog(
             title: Text(p['name']),
-            content: QrImageView(
-              data: p['source'],
-              size: 240,
-              backgroundColor: Colors.white,
-            ),
+            content: utf8.encode(share).length > 2000
+                ? Text(
+                    t(
+                      'برای QR بزرگ است. فقط کپی کنید.',
+                      'Too large for QR. Copy instead.',
+                    ),
+                  )
+                : QrImageView(
+                    data: share,
+                    size: 240,
+                    backgroundColor: Colors.white,
+                  ),
             actions: [
               TextButton(
                 onPressed: () {
-                  Clipboard.setData(ClipboardData(text: p['source']));
+                  Clipboard.setData(ClipboardData(text: share));
                   Navigator.pop(c);
                 },
                 child: Text(t('کپی لینک', 'Copy profile')),
@@ -450,6 +479,49 @@ class _AppState extends State<App> {
         ),
       );
     }
+  }
+
+  Future<bool> trust(J out, {bool manage = false}) async {
+    final id = sshId(out);
+    final approved = s.putIfAbsent('sshPins', () => <String, dynamic>{}) as Map;
+    final saved = hostKeys(approved[id]);
+    var proposed = hostKeys(out['host_key']);
+    if (!manage && saved.isNotEmpty) {
+      if (proposed.isEmpty ||
+          (proposed.length == saved.length && proposed.every(saved.contains)))
+        return true;
+      notice(
+        t(
+          'کلید سرور تغییر کرده است. کلید میزبان را بازبینی کنید.',
+          'Server key changed. Review the host key.',
+        ),
+      );
+      return false;
+    }
+    if (manage || proposed.isEmpty) {
+      final value = await prompt(
+        t(
+          'کلید عمومی میزبان از منبع معتبر (OpenSSH)',
+          'Trusted host public key (OpenSSH)',
+        ),
+        initial: (proposed.isEmpty ? saved : proposed).join('\n'),
+        lines: 4,
+      );
+      if (value == null) return false;
+      proposed = hostKeys(value);
+      if (proposed.isEmpty) bad();
+    }
+    final summary = proposed.map(fingerprint).join('\n');
+    if (!await confirm(
+      '$id\n\n$summary\n\n' +
+          t(
+            'اثر انگشت را با مدیر سرور تطبیق دهید. ذخیره شود؟',
+            'Verify these fingerprints with your provider. Save?',
+          ),
+    ))
+      return false;
+    approved[id] = proposed;
+    return true;
   }
 
   Future<void> connect() async {
@@ -504,6 +576,13 @@ class _AppState extends State<App> {
       engine.active = selected!['id'];
       engine.since = DateTime.now();
     } else {
+      for (final row in list) {
+        if (row['out']['type'] != 'ssh') continue;
+        if ((s['pool'] == true ? row['star'] == true : row == selected) ||
+            row['id'] == s['via']) {
+          if (!await trust(row['out'])) return;
+        }
+      }
       await engine.start(selected!, s);
     }
     usage.track(s, engine.active!, DateTime.now(), 0);
@@ -739,7 +818,7 @@ class _AppState extends State<App> {
     final ov = p?['out']['type'] == 'openvpn';
     final external = ov && !Platform.isAndroid;
     final auto = s['pool'] == true && !ov;
-    final x = s['xray'] == true && !ov;
+    final x = s['xray'] == true && !ov && p?['out']['type'] != 'ssh';
     final mode = ov
         ? 'OpenVPN · ${p?['out']['protocol']}'
         : Platform.isAndroid
@@ -1221,6 +1300,8 @@ class _AppState extends State<App> {
                               {
                                     'rename': t('نام', 'Rename'),
                                     'group': t('پوشه', 'Folder'),
+                                    if (!online && p['out']['type'] == 'ssh')
+                                      'host': t('کلید میزبان', 'Host key'),
                                     if (p['out']['type'] != 'openvpn')
                                       'share': t('اشتراک‌گذاری', 'Share'),
                                     if (!online &&
@@ -1478,7 +1559,12 @@ class _AppState extends State<App> {
           ),
         if (!x)
           ListTile(
-            title: Text(t('سرور واسط زنجیره', 'First hop')),
+            title: Text(
+              t(
+                'سرور واسط · SSH / HTTP / SOCKS',
+                'First hop · SSH / HTTP / SOCKS',
+              ),
+            ),
             subtitle: Text(
               list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
                   t('خاموش', 'Disabled'),

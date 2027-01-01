@@ -1,3 +1,4 @@
+import 'ssh.dart';
 import 'sn.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -69,6 +70,7 @@ J profile(J out, String name, String source) {
   }
 
   check(out);
+  if (type == 'ssh') normalizeSsh(out);
   out.remove('tag');
   final id = hash(jsonEncode(out));
   return {
@@ -119,6 +121,8 @@ J link(String s) {
     raw = 'ss://${decode64(p.first)}${p.length > 1 ? '#${p.last}' : ''}';
   }
   final u = Uri.parse(raw), q = u.queryParameters;
+  if (u.scheme == 'ssh')
+    return profile(sshUri(u), Uri.decodeComponent(u.fragment), s);
   final type =
       const {
         'ss': 'shadowsocks',
@@ -162,7 +166,7 @@ J link(String s) {
     if (type == 'vless' || type == 'tuic') 'uuid': user,
     if (type == 'vless' && q['flow'] != null) 'flow': q['flow'],
     if (type == 'shadowsocks') 'method': user,
-    if (type == 'ssh') 'user': user,
+
     if (['socks', 'http'].contains(type) && user.isNotEmpty) 'username': user,
     if (u.scheme == 'socks4') 'version': '4',
     if (['trojan', 'hysteria2', 'anytls'].contains(type))

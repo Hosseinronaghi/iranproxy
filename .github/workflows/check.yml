@@ -2,7 +2,7 @@ name: Private platform checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, development/ssh-1.2]
 permissions:
   contents: read
 concurrency:
@@ -21,8 +21,9 @@ jobs:
       - run: python3 tool/prepare.py test
       - run: flutter pub get --enforce-lockfile
       - run: dart analyze lib test
-      - run: SB="$PWD/build/tool/sing-box" XR="$PWD/build/tool/xray" flutter test --no-pub -r expanded
+      - run: bash tool/ssh_check.sh
   build:
+    if: github.ref == 'refs/heads/main'
     needs: verify
     strategy:
       fail-fast: false

@@ -1,3 +1,4 @@
+import 'ssh.dart';
 import 'ovpn.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -151,11 +152,29 @@ class Engine {
     return '${dir.path}/$name${Platform.isWindows ? ".exe" : ""}';
   }
 
+  SshBridges? bridges;
+  void closeBridges() {
+    bridges?.close();
+    bridges = null;
+  }
+
   Future<void> start(J p, J state) async {
+    if (active != null) throw StateError('Busy');
+    closeBridges();
+    bridges = SshBridges();
+    try {
+      await _start(p, state);
+    } catch (_) {
+      closeBridges();
+      rethrow;
+    }
+  }
+
+  Future<void> _start(J p, J state) async {
     if (active != null) throw StateError('Busy');
     final android = Platform.isAndroid;
     final password = android ? token() : null;
-    final x = state['xray'] == true;
+    final x = state['xray'] == true && p['out']['type'] != 'ssh';
     final mode = android ? 'local' : state['mode'] as String;
     final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
     localPort = port;
@@ -176,6 +195,20 @@ class Engine {
               .firstOrNull;
     if (state['via'] != null && (x || via == null || via['id'] == p['id']))
       bad();
+    Future<J> prepare(J o, {bool second = false}) async {
+      if (o['type'] != 'ssh') return o;
+      final wrapped = (o['ip_transport'] ?? 'direct') != 'direct';
+      if (wrapped && (mode == 'tun' || second)) bad();
+      return bridges!.wrap(pinnedSsh(o, state['sshPins'] ?? {}), token());
+    }
+
+    final primary = pool.isEmpty
+        ? await prepare(p['out'], second: via != null)
+        : p['out'] as J;
+    for (int n = 0; n < pool.length; n++) {
+      pool[n] = await prepare(pool[n]);
+    }
+    final hop = via == null ? null : await prepare(via['out']);
     final json = jsonEncode(
       x
           ? xconfig(
@@ -187,9 +220,9 @@ class Engine {
               iran: state['iran'] == true,
             )
           : config(
-              p['out'],
+              primary,
               pool: pool,
-              via: via?['out'],
+              via: hop,
               mode: mode,
               port: port,
               password: password,
@@ -224,6 +257,7 @@ class Engine {
       proc.stderr.drain<void>();
       proc.exitCode.then((_) {
         if (process == proc) {
+          closeBridges();
           process = null;
           active = null;
         }
@@ -250,6 +284,7 @@ class Engine {
   }
 
   Future<void> stop() async {
+    closeBridges();
     if (Platform.isAndroid) {
       if (ovpn.attached) {
         await ovpn.stop();

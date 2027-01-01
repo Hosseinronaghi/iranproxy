@@ -1,6 +1,6 @@
 # Privacy policy · حریم خصوصی
 
-IranProxy · Lite & Full · 2027-01-01
+IranProxy · Lite & Full · 2027-01-02
 
 ## Local data
 
@@ -16,7 +16,7 @@ Adding or refreshing subscriptions contacts the provider and possibly redirects 
 
 TCP tests contact selected servers. URL Test can contact www.gstatic.com periodically. Smart selection, diagnostics and failover can send HTTPS probes through candidate routes to www.gstatic.com and cp.cloudflare.com. These services see the exit IP and request metadata. Select one server manually, leave smart selection, failover and URL Test off and skip diagnostics to avoid these tests.
 
-DNS lookups may use the system resolver, including for initial server resolution. Smart DNS tests example.org directly with Google (8.8.8.8) and Cloudflare (1.1.1.1) before connecting. Encrypted DNS may use those providers or AdGuard (94.140.14.14 for QUIC). Android VPN and certain tunnel modes can use a preset resolver. Resolvers can see query names and source addresses. Leave Smart DNS and optional encrypted DNS off to avoid optional checks and overrides. If a mode requires a resolver you do not trust, do not connect in that mode.
+On Android, Compatible DNS normally maps names to temporary addresses on the device and passes destination names to the proxy. The proxy can see those names. Explicit DNS settings and IP routing rules take priority. DNS lookups may use the system resolver, including for initial server resolution. Smart DNS tests example.org directly with Google (8.8.8.8) and Cloudflare (1.1.1.1) before connecting. Encrypted DNS may use those providers or AdGuard (94.140.14.14 for QUIC). Android VPN and certain tunnel modes can use a preset resolver. Resolvers can see query names and source addresses. Leave Smart DNS and optional encrypted DNS off to avoid optional checks and overrides. If a mode requires a resolver you do not trust, do not connect in that mode.
 
 Desktop OpenVPN import passes your profile and keys to OpenVPN Connect after confirmation. The temporary plaintext profile is scheduled for deletion after 90 seconds. A crash can leave a copy. Delete imported profiles separately in OpenVPN Connect. Android uses an embedded OpenVPN engine. The [component list](https://github.com/Hosseinronaghi/iranproxy/blob/main/docs/components.md) identifies the network engines.
 
@@ -46,7 +46,7 @@ For questions use [GitHub Issues](https://github.com/Hosseinronaghi/iranproxy/is
 
 آزمون TCP با سرور انتخابی تماس می‌گیرد. انتخاب خودکار، اتصال هوشمند، آزمون مسیر و تعویض خودکار می‌توانند به گوگل و کلادفلر درخواست آزمایشی بفرستند. برای جلوگیری، یک سرور را دستی انتخاب کنید، گزینه‌های خودکار را خاموش بگذارید و آزمون را اجرا نکنید.
 
-DNS هوشمند پیش از اتصال، دامنهٔ example.org را مستقیم از گوگل و کلادفلر می‌پرسد. DNS رمزگذاری‌شده ممکن است از این دو یا AdGuard استفاده کند. سرویس DNS می‌تواند دامنهٔ درخواستی و نشانی مبدأ را ببیند. گزینه‌های اختیاری را می‌توانید خاموش کنید. برخی حالت‌های تونل و VPN اندروید از DNS از پیش تعیین‌شده استفاده می‌کنند و برای یافتن سرور ممکن است DNS سیستم به کار رود.
+در اندروید، DNS سازگار به‌طور پیش‌فرض برای دامنه‌ها نشانی موقت محلی می‌سازد و نام مقصد را به پروکسی می‌دهد. پروکسی می‌تواند این نام را ببیند. تنظیمات صریح DNS و قواعد مسیریابی IP اولویت دارند. DNS هوشمند پیش از اتصال، دامنهٔ example.org را مستقیم از گوگل و کلادفلر می‌پرسد. DNS رمزگذاری‌شده ممکن است از این دو یا AdGuard استفاده کند. سرویس DNS می‌تواند دامنهٔ درخواستی و نشانی مبدأ را ببیند. گزینه‌های اختیاری را می‌توانید خاموش کنید. برخی حالت‌های تونل و VPN اندروید از DNS از پیش تعیین‌شده استفاده می‌کنند و برای یافتن سرور ممکن است DNS سیستم به کار رود.
 
 در ویندوز و مک، پس از تأیید شما، پروفایل و کلیدها به OpenVPN Connect تحویل داده می‌شوند. برنامه حذف فایل موقت رمزگذاری‌نشده را برای ۹۰ ثانیه بعد زمان‌بندی می‌کند. در صورت توقف ناگهانی ممکن است فایل باقی بماند. پروفایل واردشده را در خود OpenVPN Connect هم پاک کنید.
 

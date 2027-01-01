@@ -16,6 +16,16 @@ String token() => List.generate(
   24,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
+// The TUN adapter can hand domain names to SOCKS directly. This avoids
+// requiring UDP/53 on the upstream. Preserve explicit resolvers and IP routes.
+bool useMappedDns(J state, J out) =>
+    state['mappedDns'] != false &&
+    state['doh'] != true &&
+    state['smartDns'] != true &&
+    state['iranList'] != true &&
+    (state['networks'] ?? '').toString().trim().isEmpty &&
+    !['openvpn', 'wireguard'].contains(out['type']);
+
 J config(
   J out, {
   List<J> pool = const [],
@@ -511,6 +521,7 @@ class Engine {
         'port': port,
         'password': password,
         'xray': x,
+        'mappedDns': useMappedDns(state, p['out']),
         'exclude': apps.names.join(','),
         'allow': apps.only,
         'kill': state['kill'] == true,

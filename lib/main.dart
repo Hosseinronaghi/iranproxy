@@ -1232,8 +1232,8 @@ class _AppState extends State<App> {
         ? checkedLatency == null
               ? t('مسیر تأیید نشد', 'Route unverified')
               : t(
-                  'مسیر تأیید شد · ${number(checkedLatency!)} ms',
-                  'Route verified · $checkedLatency ms',
+                  'پروکسی پاسخ داد · ${number(checkedLatency!)} ms',
+                  'Proxy responded · $checkedLatency ms',
                 )
         : online && monitor != null && monitor!.ms == null
         ? (monitor!.running
@@ -1613,11 +1613,26 @@ class _AppState extends State<App> {
                 }
               }),
             ),
+          if (online &&
+              android &&
+              !ov &&
+              checkedAt != null &&
+              checkedLatency != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                t(
+                  'آزمون پروکسی موفق بود. اگر سایت باز نمی‌شود، در «مسیریابی» فهرست برنامه‌ها و در تنظیمات «DNS سازگار» را بررسی کنید.',
+                  'The proxy responded. If sites still fail, check app routing and Compatible DNS in Settings.',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
           if (p?['out']['type'] == 'ssh')
             Text(
               t(
-                'SSH فقط TCP را منتقل می‌کند. در حالت VPN و TUN برای DNS از HTTPS یا TLS استفاده می‌شود.',
-                'SSH forwards TCP only. VPN and TUN use DNS over HTTPS or TLS.',
+                'SSH فقط TCP را منتقل می‌کند. برای ورود با رمز، کادر کلید میزبان را خالی بگذارید.',
+                'SSH forwards TCP only. For password sign-in you can leave the host key blank.',
               ),
               textAlign: TextAlign.center,
             ),
@@ -2560,175 +2575,185 @@ class _AppState extends State<App> {
             }),
           ),
         ]),
-        settingGroup(
-          Icons.tune_rounded,
-          t('هسته و مسیریابی', 'Core and routing'),
-          [
-            if (widget.lite)
-              ListTile(
-                title: Text(
-                  android
-                      ? 'Lite · sing-box + OpenVPN'
-                      : 'Lite · sing-box + OpenVPN Connect',
-                ),
-              )
-            else
-              SwitchListTile(
-                title: const Text('Xray'),
-                subtitle: Text(
-                  x
-                      ? t(
-                          'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
-                          'SOCKS5 with domain and LAN routing',
-                        )
-                      : 'sing-box',
-                ),
-                value: x,
-                onChanged: online
-                    ? null
-                    : (v) => act(() {
-                        if (v && !android && routingMode != AppMode.all) {
-                          notice(
-                            t(
-                              'ابتدا از مسیریابی، همهٔ برنامه‌ها را انتخاب کنید.',
-                              'Choose All apps in Bypass before enabling Xray.',
-                            ),
-                          );
-                          return;
-                        }
-                        s['xray'] = v;
-                        if (v) {
-                          s['mode'] = 'local';
-
-                          s.remove('via');
-                          for (final k in [
-                            'doh',
-                            'smartDns',
-                            'pool',
-                            'smart',
-                            'failover',
-                          ]) {
-                            s[k] = false;
-                          }
-                        }
-                      }),
+        settingGroup(Icons.tune_rounded, t('هسته و مسیریابی', 'Core and routing'), [
+          if (widget.lite)
+            ListTile(
+              title: Text(
+                android
+                    ? 'Lite · sing-box + OpenVPN'
+                    : 'Lite · sing-box + OpenVPN Connect',
               ),
-            if (!android)
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: s['mode'],
-                key: ValueKey(s['mode']),
-                items: [
-                  for (final k in ['local', 'system', if (windows) 'tun'])
-                    DropdownMenuItem(
-                      value: k,
-                      child: Text(
-                        {
-                          'local': t('پروکسی محلی', 'Local proxy'),
-                          'system': t('پروکسی سیستم', 'System proxy'),
-                          'tun': 'TUN · Administrator',
-                        }[k]!,
-                      ),
-                    ),
-                ],
-                onChanged: online || x
-                    ? null
-                    : (v) => act(() {
-                        s['mode'] = v;
-                      }),
+            )
+          else
+            SwitchListTile(
+              title: const Text('Xray'),
+              subtitle: Text(
+                x
+                    ? t(
+                        'SOCKS5 با قواعد دامنه و شبکهٔ محلی',
+                        'SOCKS5 with domain and LAN routing',
+                      )
+                    : 'sing-box',
               ),
-            if (!x)
-              ListTile(
-                title: Text(
-                  t(
-                    'سرور واسط · SSH / HTTP / SOCKS',
-                    'First hop · SSH / HTTP / SOCKS',
-                  ),
-                ),
-                subtitle: Text(
-                  list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
-                      (s['via'] == null
-                          ? t('خاموش', 'Disabled')
-                          : t('واسط در دسترس نیست', 'First hop unavailable')),
-                ),
-                onTap: online
-                    ? null
-                    : () => act(() async {
-                        final choice = await showDialog<String>(
-                          context: ui,
-                          builder: (c) => SimpleDialog(
-                            title: Text(t('سرور واسط', 'First hop')),
-                            children: [
-                              SimpleDialogOption(
-                                onPressed: () => Navigator.pop(c, ''),
-                                child: Text(t('خاموش', 'Disabled')),
-                              ),
-                              for (final p in list.where(
-                                (p) =>
-                                    p['id'] != s['selected'] &&
-                                    ![
-                                      'wireguard',
-                                      'openvpn',
-                                    ].contains(p['out']['type']),
-                              ))
-                                SimpleDialogOption(
-                                  onPressed: () => Navigator.pop(c, p['id']),
-                                  child: Text(p['name']),
-                                ),
-                            ],
+              value: x,
+              onChanged: online
+                  ? null
+                  : (v) => act(() {
+                      if (v && !android && routingMode != AppMode.all) {
+                        notice(
+                          t(
+                            'ابتدا از مسیریابی، همهٔ برنامه‌ها را انتخاب کنید.',
+                            'Choose All apps in Bypass before enabling Xray.',
                           ),
                         );
-                        if (choice == null) return;
-                        if (choice.isEmpty) {
-                          s.remove('via');
-                        } else {
-                          s['via'] = choice;
-                          s['pool'] = false;
-                          s['smart'] = false;
-                          s['failover'] = false;
+                        return;
+                      }
+                      s['xray'] = v;
+                      if (v) {
+                        s['mode'] = 'local';
+
+                        s.remove('via');
+                        for (final k in [
+                          'doh',
+                          'smartDns',
+                          'pool',
+                          'smart',
+                          'failover',
+                        ]) {
+                          s[k] = false;
                         }
-                      }),
-              ),
-            toggle(
-              'pool',
-              'انتخاب خودکار بین ۲ تا ۲۰ ستاره‌دار با تست Google هر ۳ دقیقه',
-              'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
-              disable: x || s['smart'] == true,
+                      }
+                    }),
             ),
-            ListTile(
-              leading: const Icon(Icons.call_split_rounded),
-              title: Text(
-                t('مسیریابی و عبور مستقیم', 'Bypass and app routing'),
-              ),
-              subtitle: Text(routeSummary),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => go(3),
-            ),
-            toggle(
-              'doh',
-              'رمزگذاری درخواست‌های DNS پورت ۵۳',
-              'Encrypt port 53 DNS queries',
-              disable: x || s['smartDns'] == true,
-            ),
-            if (!x && s['doh'] == true && s['smartDns'] != true)
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: s['resolver'] ?? 'https',
-                items: [
-                  for (final v in ['https', 'tls', 'quic'])
-                    DropdownMenuItem(
-                      value: v,
-                      child: Text('DNS over ${v.toUpperCase()}'),
+          if (!android)
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: s['mode'],
+              key: ValueKey(s['mode']),
+              items: [
+                for (final k in ['local', 'system', if (windows) 'tun'])
+                  DropdownMenuItem(
+                    value: k,
+                    child: Text(
+                      {
+                        'local': t('پروکسی محلی', 'Local proxy'),
+                        'system': t('پروکسی سیستم', 'System proxy'),
+                        'tun': 'TUN · Administrator',
+                      }[k]!,
                     ),
-                ],
-                onChanged: online
-                    ? null
-                    : (v) => act(() {
-                        s['resolver'] = v;
-                      }),
+                  ),
+              ],
+              onChanged: online || x
+                  ? null
+                  : (v) => act(() {
+                      s['mode'] = v;
+                    }),
+            ),
+          if (!x)
+            ListTile(
+              title: Text(
+                t(
+                  'سرور واسط · SSH / HTTP / SOCKS',
+                  'First hop · SSH / HTTP / SOCKS',
+                ),
               ),
-          ],
-        ),
+              subtitle: Text(
+                list.where((p) => p['id'] == s['via']).firstOrNull?['name'] ??
+                    (s['via'] == null
+                        ? t('خاموش', 'Disabled')
+                        : t('واسط در دسترس نیست', 'First hop unavailable')),
+              ),
+              onTap: online
+                  ? null
+                  : () => act(() async {
+                      final choice = await showDialog<String>(
+                        context: ui,
+                        builder: (c) => SimpleDialog(
+                          title: Text(t('سرور واسط', 'First hop')),
+                          children: [
+                            SimpleDialogOption(
+                              onPressed: () => Navigator.pop(c, ''),
+                              child: Text(t('خاموش', 'Disabled')),
+                            ),
+                            for (final p in list.where(
+                              (p) =>
+                                  p['id'] != s['selected'] &&
+                                  ![
+                                    'wireguard',
+                                    'openvpn',
+                                  ].contains(p['out']['type']),
+                            ))
+                              SimpleDialogOption(
+                                onPressed: () => Navigator.pop(c, p['id']),
+                                child: Text(p['name']),
+                              ),
+                          ],
+                        ),
+                      );
+                      if (choice == null) return;
+                      if (choice.isEmpty) {
+                        s.remove('via');
+                      } else {
+                        s['via'] = choice;
+                        s['pool'] = false;
+                        s['smart'] = false;
+                        s['failover'] = false;
+                      }
+                    }),
+            ),
+          toggle(
+            'pool',
+            'انتخاب خودکار بین ۲ تا ۲۰ ستاره‌دار با تست Google هر ۳ دقیقه',
+            'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
+            disable: x || s['smart'] == true,
+          ),
+          ListTile(
+            leading: const Icon(Icons.call_split_rounded),
+            title: Text(t('مسیریابی و عبور مستقیم', 'Bypass and app routing')),
+            subtitle: Text(routeSummary),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => go(3),
+          ),
+          if (android)
+            SwitchListTile(
+              title: Text(t('DNS سازگار با پروکسی', 'Compatible DNS')),
+              subtitle: Text(
+                t(
+                  'نام دامنه را به پروکسی می‌دهد تا مرورگر به DNS روی UDP وابسته نباشد. با DNS هوشمند، DNS رمزگذاری‌شده، قواعد IP، WireGuard یا OpenVPN اعمال نمی‌شود.',
+                  'Pass domains to the proxy without relying on UDP DNS. Custom DNS, IP rules, WireGuard and OpenVPN take priority.',
+                ),
+              ),
+              value: s['mappedDns'] != false,
+              onChanged: online
+                  ? null
+                  : (value) => act(() {
+                      s['mappedDns'] = value;
+                    }),
+            ),
+          toggle(
+            'doh',
+            'رمزگذاری درخواست‌های DNS پورت ۵۳',
+            'Encrypt port 53 DNS queries',
+            disable: x || s['smartDns'] == true,
+          ),
+          if (!x && s['doh'] == true && s['smartDns'] != true)
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: s['resolver'] ?? 'https',
+              items: [
+                for (final v in ['https', 'tls', 'quic'])
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text('DNS over ${v.toUpperCase()}'),
+                  ),
+              ],
+              onChanged: online
+                  ? null
+                  : (v) => act(() {
+                      s['resolver'] = v;
+                    }),
+            ),
+        ]),
         SwitchListTile(
           title: Text(
             t('بررسی اینترنت پس از اتصال', 'Test internet after connecting'),

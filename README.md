@@ -36,6 +36,12 @@ Windows v1.3.2 is unsigned. The project is seeking SignPath Foundation support f
 
 In Lite and Full, leave the host key blank for automatic discovery on direct, TLS, WS and WSS connections. Supply any SNI or WebSocket path required by your provider. The discovery exchange stops before account authentication. Compare the fingerprint with your provider before approving it. When a first hop is configured, IranProxy verifies any SSH first hop before using it to reach the final host. Discovery never retries the destination directly if the first hop fails. The actual SSH session checks the saved key. A server that only permits public-key authentication still requires a client key.
 
+### Android VPN · وب‌گردی
+
+اگر آزمون پروکسی موفق است ولی مرورگر کار نمی‌کند، پس از قطع اتصال، مسیریابی برنامه‌ها را بررسی کنید. «DNS سازگار با پروکسی» به‌صورت پیش‌فرض نام مقصد را به پروکسی می‌دهد. DNS هوشمند، DNS رمزگذاری‌شده و قواعد مسیریابی IP مقدم‌اند. این گزینه برای OpenVPN یا WireGuard نیست. پس از تغییر تنظیمات دوباره وصل شوید.
+
+The in-app check tests the proxy, not the browser’s VPN route. Compatible DNS on Android uses local address mappings and passes destination names to the proxy. Explicit DNS settings and IP rules take precedence. Disconnect before changing settings, then reconnect.
+
 ## 1.2.0+15 • SSH, subscriptions and disconnect
 
 **فارسی**

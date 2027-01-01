@@ -208,10 +208,10 @@ Future<String?> newProfile(BuildContext context, bool fa) {
                         'رمز کلید (اختیاری)',
                         'Passphrase (optional)',
                       ),
-                    if (ssh)
+                    if (ssh && (method != 'direct' || keyAuth))
                       'pins': t(
-                        'کلید عمومی میزبان (OpenSSH)',
-                        'Host public key (OpenSSH)',
+                        'کلید عمومی میزبان (اختیاری)',
+                        'Host public key (optional)',
                       ),
                     if (ssh && method.contains('ws'))
                       'path': t('مسیر وب‌سوکت', 'WebSocket path'),
@@ -250,7 +250,10 @@ Future<String?> newProfile(BuildContext context, bool fa) {
             FilledButton(
               onPressed: () {
                 try {
-                  Navigator.pop(c, compose(protocol, values, optional && tls));
+                  final fields = {...values};
+                  if (ssh && method == 'direct' && !keyAuth)
+                    fields.remove('pins');
+                  Navigator.pop(c, compose(protocol, fields, optional && tls));
                 } catch (_) {
                   update(
                     () => error = t(

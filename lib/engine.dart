@@ -42,12 +42,15 @@ J config(
   if (!dnsHosts.contains(dnsHost)) bad();
   if (!['https', 'tls', 'quic'].contains(resolver)) bad();
   final tun = mode == 'tun';
-  final sshRoute =
-      out['type'] == 'ssh' ||
-      via?['type'] == 'ssh' ||
-      pool.any((v) => v['type'] == 'ssh');
-  if (sshRoute && (tun || password != null)) {
-    // TUN delivers DNS over UDP but SSH only transports TCP.
+  final tcpOnly = [if (pool.isEmpty) out, ...pool, ?via].any(
+    (v) =>
+        v['type'] == 'ssh' ||
+        v['type'] == 'http' ||
+        v['network'] == 'tcp' ||
+        v['type'] == 'socks' && v['version'] == '4',
+  );
+  if (tcpOnly && (tun || password != null)) {
+    // Android VPN hands us UDP DNS even when the upstream carries only TCP.
     if (!doh || resolver == 'quic') resolver = 'https';
     doh = true;
   }
@@ -87,7 +90,9 @@ J config(
       else if (pool.isNotEmpty) ...[
         {
           'type': smart ? 'selector' : 'urltest',
-          if (smart) 'interrupt_exist_connections': true,
+          // New flows use the selected route. Do not tear down established
+          // sessions just because the first latency ranking has completed.
+          if (smart) 'interrupt_exist_connections': false,
           if (smart) 'default': 'node-0',
           'tag': 'proxy',
           'outbounds': [for (int i = 0; i < pool.length; i++) 'node-$i'],
@@ -121,8 +126,8 @@ J config(
       'final': 'proxy',
       'auto_detect_interface': tun || bindPhysical,
       'rules': [
-        if (doh || iran || domains.isNotEmpty) {'action': 'sniff'},
         if (doh) {'port': 53, 'action': 'hijack-dns'},
+        if (iran || domains.isNotEmpty) {'action': 'sniff'},
         if (domains.isNotEmpty)
           {'domain_suffix': domains, 'outbound': 'direct'},
         if (iran)

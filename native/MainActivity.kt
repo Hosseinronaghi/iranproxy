@@ -4,7 +4,6 @@ import android.app.*
 import android.content.Intent
 import android.net.VpnService
 import android.net.ConnectivityManager
-import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.*
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -129,18 +128,8 @@ class Tunnel:VpnService(){
             }
         }
     }
-    private var physical: Network? = null
-    private val monitor=object:ConnectivityManager.NetworkCallback(){
-        override fun onCapabilitiesChanged(network:Network, caps:NetworkCapabilities) {
-            if(!closing && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-                physical=network
-                setUnderlyingNetworks(arrayOf(network))
-            }
-        }
-        override fun onLost(network:Network){
-            if(!closing && physical==network){ physical=null; setUnderlyingNetworks(null) }
-        }
-    }
+    // This service does not bind to a specific physical network. Android's
+    // default underlying network follows Wi-Fi/mobile transitions itself.
     private val worker=Executors.newSingleThreadScheduledExecutor()
     private var device:ParcelFileDescriptor?=null
     private var heldRoute:ParcelFileDescriptor?=null
@@ -196,8 +185,6 @@ class Tunnel:VpnService(){
                 started=TProxyService.TProxyStartService(file.path,fd.fd)
                 Thread.sleep(350)
                 check(started&&TProxyService.TProxyIsRunning()&&proc.isAlive&&!closing&&!stopping)
-                getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(monitor)
-                check(!closing&&!stopping)
                 blocked=false
                 running=true
                 complete(true)
@@ -227,7 +214,6 @@ class Tunnel:VpnService(){
         stopping=true
         running=false
         complete(false)
-        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(monitor) }
         worker.execute{
             var ok=true
             if(started)runCatching { TProxyService.TProxyStopService() }.onFailure { ok=false }

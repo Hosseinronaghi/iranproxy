@@ -2,7 +2,7 @@ name: Private platform checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/portable-1.3.1, development/smart-1.3, development/apps-1.2, development/ssh-1.2]
+    branches: [main, development/connectivity-19, development/portable-1.3.1, development/smart-1.3, development/apps-1.2, development/ssh-1.2]
 permissions:
   contents: read
 concurrency:

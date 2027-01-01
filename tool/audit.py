@@ -7,7 +7,7 @@ from pathlib import Path
 target=sys.argv[1]
 path=Path({'android':'IranProxy-arm64.apk','windows':'IranProxy-windows-x64.zip','macos':'IranProxy-macos.zip'}[target])
 lite='--lite' in sys.argv
-if lite:path=Path('IranProxy-Lite-arm64.apk')
+if lite:path=Path({'android':'IranProxy-Lite-arm64.apk','windows':'IranProxy-Lite-windows-x64.zip'}[target])
 with zipfile.ZipFile(path) as archive:
     corrupt=archive.testzip()
     if corrupt:
@@ -31,6 +31,18 @@ with zipfile.ZipFile(path) as archive:
     if lite:
         required['android'].remove('lib/arm64-v8a/libxray.so')
         assert 'lib/arm64-v8a/libxray.so' not in files
+    if target=='windows':
+        assert not any('userdata' in k.split('/') or k.startswith('/') or '..' in k.split('/') for k in files)
+        assert len(files)==len(archive.infolist())
+        assert archive.read('data/edition.txt').strip()==(b'portable-lite' if lite else b'portable-full')
+        if lite:
+            required['windows'].remove('xray.exe')
+            assert 'xray.exe' not in files
+            with zipfile.ZipFile('IranProxy-windows-x64.zip') as full:
+                assert set(archive.namelist()) == set(full.namelist()) - {'xray.exe'}
+                for entry in archive.namelist():
+                    if entry!='data/edition.txt':
+                        assert archive.getinfo(entry).CRC==full.getinfo(entry).CRC,entry
     for name in required[target]:
         entry=files.get(name.lower())
         if entry is None or entry.file_size==0:

@@ -31,11 +31,7 @@ part 'bypass.dart';
 part 'desktop.dart';
 part 'smart_page.dart';
 
-Future<bool> windowsLite(Directory root) async {
-  final marker = File('${root.path}/data/edition.txt');
-  return await marker.exists() &&
-      (await marker.readAsString()).trim() == 'lite';
-}
+part 'portable_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,14 +50,21 @@ Future<void> main() async {
     }
   });
   try {
-    final vault = await Vault.open();
     final desktop = Platform.isWindows || Platform.isMacOS;
-    if (desktop) await cleanImports();
+    final root = File(Platform.resolvedExecutable).parent;
+    final edition = Platform.isWindows ? await WindowsEdition.read(root) : null;
     final lite =
         const bool.fromEnvironment('IRAN_LITE') ||
         (desktop && !await File(Engine.binary('xray')).exists()) ||
-        (Platform.isWindows &&
-            await windowsLite(File(Platform.resolvedExecutable).parent));
+        edition?.lite == true;
+    if (edition?.portable == true) {
+      await cleanImports(folder: portableHandoff());
+      final exists = await PortableVault.exists(root);
+      runApp(PortableStart(root, lite: lite, existing: exists));
+      return;
+    }
+    final vault = await Vault.open();
+    if (desktop) await cleanImports();
     runApp(App(vault, await vault.load(), lite: lite));
   } catch (_) {
     runApp(
@@ -114,11 +117,24 @@ class _AppState extends State<App> {
   DateTime? stoppedAt;
   final usage = Usage();
   final issues = <String>[];
+  PortableVault? get portable =>
+      widget.vault is PortableVault ? widget.vault as PortableVault : null;
   bool locked = false, checking = false;
   Future<bool> identify() async {
     if (checking) return false;
     checking = true;
     try {
+      final storage = portable;
+      if (storage != null) {
+        final pass = await prompt(
+          t('رمز مخزن همراه', 'Portable password'),
+          secret: true,
+        );
+        if (pass == null) return false;
+        final correct = await storage.matches(pass);
+        if (!correct) notice(t('رمز درست نیست', 'Incorrect password'));
+        return correct;
+      }
       return await LocalAuthentication().authenticate(
         localizedReason: t('باز کردن ایران‌پروکسی', 'Unlock IranProxy'),
         persistAcrossBackgrounding: true,
@@ -186,7 +202,7 @@ class _AppState extends State<App> {
   void initState() {
     super.initState();
     if (widget.lite) s['xray'] = false;
-    locked = s['lock'] == true;
+    locked = portable == null && s['lock'] == true;
     listener = AppLifecycleListener(
       onPause: guard,
       onHide: guard,
@@ -195,8 +211,16 @@ class _AppState extends State<App> {
           session.stop();
           await engine.stop();
           await widget.vault.save(s);
+          portable?.db.dispose();
           return AppExitResponse.exit;
         } catch (_) {
+          if (portable != null)
+            notice(
+              t(
+                'ذخیره انجام نشد. دسترسی به پوشهٔ UserData را بررسی کنید.',
+                'Save failed. Check access to UserData.',
+              ),
+            );
           return AppExitResponse.cancel;
         }
       },
@@ -226,6 +250,14 @@ class _AppState extends State<App> {
       if (jsonEncode(s) != before) await widget.vault.save(s);
     } catch (e) {
       final label = switch (e) {
+        PortableFailure.invalid => t(
+          'رمز درست نیست یا مخزن آسیب دیده است.',
+          'Incorrect password or damaged storage.',
+        ),
+        PortableFailure.storage => t(
+          'ذخیره انجام نشد. پوشهٔ UserData و فضای خالی را بررسی کنید.',
+          'Cannot save. Check UserData and free space.',
+        ),
         StateError(message: 'Direct conflict') => t(
           'برای محافظت، مسیریابی را روی همهٔ برنامه‌ها بگذارید و تمام قواعد مستقیم را خاموش کنید.',
           'Select All apps and disable all direct routes to enable the guard.',
@@ -367,7 +399,18 @@ class _AppState extends State<App> {
           DateTime.now(),
           up + down,
         );
-        if (ticks % 15 == 0) await widget.vault.save(s);
+        if (ticks % 15 == 0) {
+          try {
+            await widget.vault.save(s);
+          } on PortableFailure {
+            notice(
+              t(
+                'ثبت مصرف ممکن نشد. دسترسی به UserData را بررسی کنید.',
+                'Could not save usage. Check UserData.',
+              ),
+            );
+          }
+        }
       }
       if (mounted) setState(() {});
     } catch (_) {
@@ -803,7 +846,10 @@ class _AppState extends State<App> {
             'Import this profile and its keys into OpenVPN Connect? That app controls this connection.',
           ),
         )) {
-          await desktopImport(content);
+          await desktopImport(
+            content,
+            folder: portable != null ? portableHandoff() : null,
+          );
           notice(
             t(
               'اتصال را در OpenVPN Connect تأیید کنید',
@@ -907,7 +953,20 @@ class _AppState extends State<App> {
               child: IgnorePointer(ignoring: locked, child: child!),
             ),
           ),
-          if (locked)
+          if (locked && portable != null)
+            Material(
+              child: PortableForm(
+                fa: fa,
+                lite: widget.lite,
+                creating: false,
+                onSubmit: (pass, _) async {
+                  if (!await portable!.matches(pass))
+                    throw PortableFailure.invalid;
+                  if (mounted) setState(() => locked = false);
+                },
+              ),
+            )
+          else if (locked)
             Material(
               color: Theme.of(context).colorScheme.surface,
               child: Center(
@@ -2325,9 +2384,28 @@ class _AppState extends State<App> {
       padding: const EdgeInsets.all(18),
       children: [
         settingGroup(Icons.lock_outline, t('حریم خصوصی', 'Privacy'), [
+          if (portable case final storage?) ...[
+            ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(t('مخزن همراه', 'Portable storage')),
+              subtitle: SelectableText(
+                storage.directory.path,
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.key_outlined),
+              title: Text(t('تغییر رمز مخزن', 'Change storage password')),
+              onTap: online
+                  ? null
+                  : () => act(() => changePortablePassword(storage)),
+            ),
+          ],
           SwitchListTile(
             title: Text(
-              t('قفل با تأیید هویت دستگاه', 'Device authentication lock'),
+              portable != null
+                  ? t('قفل هنگام پنهان شدن پنجره', 'Lock when hidden')
+                  : t('قفل با تأیید هویت دستگاه', 'Device authentication lock'),
             ),
             value: s['lock'] == true,
             onChanged: (v) => act(() async {
@@ -2632,11 +2710,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.3.0+17',
+            applicationVersion: '1.3.1+18',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.3.0+17')),
+        const Center(child: Text('IranProxy  ·  1.3.1+18')),
       ],
     );
   }

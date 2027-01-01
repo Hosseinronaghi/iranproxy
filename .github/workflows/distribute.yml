@@ -9,6 +9,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      previous: ${{ steps.source.outputs.previous }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,6 +26,8 @@ jobs:
           test "$head" = "$(jq -er .source tool/receipt.json)"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$head" '.head_sha==$head and .head_branch=="main" and .conclusion=="success"'
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          previous=$(jq -r '.previous // empty | numbers' tool/receipt.json)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -60,3 +64,27 @@ jobs:
           path: IranProxy-Lite-arm64.apk
           if-no-files-found: error
           retention-days: 90
+
+  upgrade:
+    if: needs.verify.outputs.previous != ''
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verify.outputs.previous }}
+          pattern: IranProxy-Android*
+          merge-multiple: true
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: IranProxy-Android*
+          merge-multiple: true
+          path: current
+      - name: Install both old APKs and verify in-place upgrades on an Android 11 emulator
+        run: bash tool/android_upgrade.sh

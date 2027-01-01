@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 packages = {
-    'windows': [('Setup-x64.exe', 43, 34)],
+    'windows': [('Setup-x64.exe', 43, 34),('windows-x64.zip',59,44)],
     'android': [('arm64.apk', 62, 49)],
     'macos': [('macOS-arm64.dmg', 56, 46), ('macOS-x86_64.dmg', 62, 52)],
 }

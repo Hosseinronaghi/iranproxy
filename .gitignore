@@ -16,3 +16,7 @@ assets/
 *.log
 *.db*
 .codex/
+
+UserData/
+*.sqlite
+*.sqlite-*

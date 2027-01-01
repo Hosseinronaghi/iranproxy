@@ -94,6 +94,9 @@ class Ovpn {
   void dispose() => _client.dispose();
 }
 
+Directory portableHandoff() =>
+    Directory('${Directory.systemTemp.path}/IranProxy-handoff');
+
 Future<Directory> importRoot() async => Directory(
   '${(await getApplicationSupportDirectory()).path}/openvpn-handoff',
 );
@@ -130,8 +133,8 @@ Future<void> cleanImports({Directory? folder}) async {
   }
 }
 
-Future<void> desktopImport(String content) async {
-  final root = await importRoot();
+Future<void> desktopImport(String content, {Directory? folder}) async {
+  final root = folder ?? await importRoot();
   await root.create(recursive: true);
   if (await FileSystemEntity.type(root.path, followLinks: false) !=
       FileSystemEntityType.directory)

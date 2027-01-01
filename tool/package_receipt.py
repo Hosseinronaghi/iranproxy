@@ -41,11 +41,15 @@ def materialize(data, record):
 
 def main(args):
     if args[0] == 'make':
-        _, run, source, unsigned, signed = args
+        _, run, source, unsigned, signed, *previous = args
         if not run.isdecimal() or not re.fullmatch('[a-f0-9]{40}', source):
             raise ValueError('Bad source reference')
         data = dict(run=int(run), source=source,
                     files={n: describe(Path(unsigned)/n, Path(signed)/n) for n in NAMES})
+        if previous:
+            if len(previous)!=1 or not previous[0].isdecimal():
+                raise ValueError('Expected previous signed workflow run ID')
+            data['previous']=int(previous[0])
         RECEIPT.write_text(json.dumps(data, indent=2) + '\n')
     elif args[0] == 'apply':
         data = json.loads(RECEIPT.read_text())

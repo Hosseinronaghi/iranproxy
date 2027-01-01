@@ -1,0 +1,32 @@
+name: Publish IranProxy 1.3.2 build 19
+on:
+  push:
+    branches: [release/v1.3.2-build19]
+    paths: ['.github/workflows/release-132.yml', '.github/release-132/**']
+concurrency: iranproxy-v132-release
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'Hosseinronaghi/iranproxy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate tagged source, build provenance and both editions for every platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release-132/release.py verify
+      - name: Prepare source archives and SHA-256 checksums
+        run: python3 .github/release-132/release.py sources
+      - name: Publish only after comparing every uploaded file with the verified bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release-132/release.py publish

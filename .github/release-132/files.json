@@ -1,0 +1,72 @@
+{
+  "IranProxy-1.3.2-19-Windows-x64-Portable-Lite.zip": [
+    18409434439,
+    53159155371,
+    "64affaadfcf2f162a8b40d0d70a4b354d98abf685e23449b8cd9e11966bb2681",
+    "IranProxy-Lite-windows-x64.zip",
+    null
+  ],
+  "IranProxy-1.3.2-19-Windows-x64-Portable-Full.zip": [
+    18410365206,
+    53159155371,
+    "c6d45bf20e0c1f3f7cf14d8c18bcb8e92f486216b82f47d1ae47fd56af422c8c",
+    "IranProxy-windows-x64.zip",
+    null
+  ],
+  "IranProxy-1.3.2-19-Windows-x64-Setup-Lite.exe": [
+    18409777972,
+    53159155371,
+    "dd663b5589b8a17aad4833d8e35e75cea3c4fc46be61b5ce680999f038ed59b3",
+    "IranProxy-Lite-Setup-x64.exe",
+    null
+  ],
+  "IranProxy-1.3.2-19-Windows-x64-Setup-Full.exe": [
+    18409588885,
+    53159155371,
+    "eea5941017b4cd277ff331911b76bda5c8bf4e1d5c0e003e37126d6ffb94b0a9",
+    "IranProxy-Setup-x64.exe",
+    null
+  ],
+  "IranProxy-1.3.2-19-Lite.apk": [
+    18410905029,
+    53160616541,
+    "f58db73e977eefebf8cefba13c2a10d51f698a31fc263a5cd0a7e4efc87d5e04",
+    "IranProxy-Lite-arm64.apk",
+    "9144899655f4fb0b73a00b73bbd7e2fba054ae27781389601f3bb15a518ef545"
+  ],
+  "IranProxy-1.3.2-19-Full.apk": [
+    18410435848,
+    53160616541,
+    "e789b65a354e2328f611f6ab294399bab8d54cb1d53aa317ec8c8d0297e0bd2a",
+    "IranProxy-arm64.apk",
+    "7222f86511a3879322db5ad7668a70eec0dbf9b87cf20ace2969d08d441a1cf7"
+  ],
+  "IranProxy-1.3.2-19-macOS-arm64-Lite.dmg": [
+    18409173870,
+    53159155371,
+    "91e2bc2ae85c36cbccb5ec4866b40d6219a2e7ee6c8c32b549575b3af3b781b9",
+    "IranProxy-Lite-macOS-arm64.dmg",
+    null
+  ],
+  "IranProxy-1.3.2-19-macOS-arm64-Full.dmg": [
+    18410605157,
+    53159155371,
+    "8d0c41df5f7c80fdd9db488ff543511daaf319d4bcefd6f5fd5258721c8e4f00",
+    "IranProxy-macOS-arm64.dmg",
+    null
+  ],
+  "IranProxy-1.3.2-19-macOS-x86_64-Lite.dmg": [
+    18409453255,
+    53159155371,
+    "f486ceade14e363bf8a0a54d147f00499bf0d284177464116fef28a45ea35959",
+    "IranProxy-Lite-macOS-x86_64.dmg",
+    null
+  ],
+  "IranProxy-1.3.2-19-macOS-x86_64-Full.dmg": [
+    18410355786,
+    53159155371,
+    "a25788bedad37c184c44bc1f1880bc3294a64099ceba1bb801841c628ade36c5",
+    "IranProxy-macOS-x86_64.dmg",
+    null
+  ]
+}

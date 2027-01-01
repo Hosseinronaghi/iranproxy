@@ -36,6 +36,23 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" >/dev/null
           file=$(find "$ANDROID_HOME/system-images" -name system.img |grep arm64-v8a |head -1)
           file "$file"
+          if file "$file" | grep -q 'MBR'; then
+            python - "$file" <<'PYTHON'
+          import sys,struct,shutil
+          with open(sys.argv[1],"rb") as f:
+              f.seek(512)
+              header=f.read(512)
+              assert header.startswith(b'EFI PART')
+              f.seek(struct.unpack_from('<Q',header,72)[0]*512)
+              p=f.read(128)
+              first,last=struct.unpack_from('<QQ',p,32)
+              print("Partition",first,last)
+              f.seek(512*first)
+              with open('system.ext4','wb') as out:shutil.copyfileobj(f,out)
+          PYTHON
+            file=system.ext4
+            file "$file"
+          fi
           mkdir -p root/system/bin root/system/lib64
           debugfs -R 'ls -p /' "$file" 2>/dev/null |head -30
           for prefix in /system ''; do

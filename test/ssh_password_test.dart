@@ -99,7 +99,7 @@ void main() {
       server = SecurityContext()
         ..useCertificateChain('$lab/cert.pem')
         ..usePrivateKey('$lab/key.pem');
-      SecurityContext.defaultContext.setTrustedCertificates('$lab/cert.pem');
+      SecurityContext.defaultContext.setTrustedCertificates('$lab/root.pem');
       final https = await HttpServer.bindSecure(local, 31486, server);
       addTearDown(() => https.close(force: true));
       https.listen((req) async {

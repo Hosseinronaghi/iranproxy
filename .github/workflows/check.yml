@@ -63,10 +63,17 @@ jobs:
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item build/tool/*.exe build/windows/x64/runner/Release/
+          $bundle = "build/windows/x64/runner/Release"
+          Set-Content "$bundle/data/edition.txt" full -Encoding ascii
           Compress-Archive build/windows/x64/runner/Release/* IranProxy-windows-x64.zip -CompressionLevel Optimal
           $version = ((Select-String -Path pubspec.yaml -Pattern '^version: ').Line -split ' ')[1].Split('+')[0]
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" native/setup.iss
           if (!(Test-Path IranProxy-Setup-x64.exe)) { throw "Missing setup" }
+          Move-Item "$bundle/xray.exe" build/tool/optional-xray.exe
+          Set-Content "$bundle/data/edition.txt" lite -Encoding ascii
+          if (!(Test-Path "$bundle/sing-box.exe") -or (Test-Path "$bundle/xray.exe")) { throw "Invalid Lite folder" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" /FIranProxy-Lite-Setup-x64 native/setup.iss
+          if (!(Test-Path IranProxy-Lite-Setup-x64.exe)) { throw "Missing Lite setup" }
       - if: matrix.target == 'macos'
         run: |
           flutter build macos --release
@@ -79,6 +86,7 @@ jobs:
         run: |
           bash tool/macos.sh
           mv IranProxy-macos.zip build/universal-check.zip
+      - run: python tool/size_check.py ${{ matrix.target }}
       - name: Measure internal packages
         shell: bash
         run: python -c "from pathlib import Path;print([(p.name,p.stat().st_size) for p in Path().glob('IranProxy-*')])"
@@ -122,5 +130,26 @@ jobs:
         with:
           name: IranProxy-macOS-Intel
           path: IranProxy-macOS-x86_64.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Lite-Windows-Setup
+          path: IranProxy-Lite-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Lite-macOS-Apple-Silicon
+          path: IranProxy-Lite-macOS-arm64.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - if: matrix.target == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: IranProxy-Lite-macOS-Intel
+          path: IranProxy-Lite-macOS-x86_64.dmg
           if-no-files-found: error
           retention-days: 14

@@ -21,6 +21,12 @@ import 'usage.dart';
 import 'profiles.dart';
 import 'engine.dart';
 
+Future<bool> windowsLite(Directory root) async {
+  final marker = File('${root.path}/data/edition.txt');
+  return await marker.exists() &&
+      (await marker.readAsString()).trim() == 'lite';
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
@@ -39,7 +45,14 @@ Future<void> main() async {
   });
   try {
     final vault = await Vault.open();
-    runApp(App(vault, await vault.load()));
+    final desktop = Platform.isWindows || Platform.isMacOS;
+    if (desktop) await cleanImports();
+    final lite =
+        const bool.fromEnvironment('IRAN_LITE') ||
+        (desktop && !await File(Engine.binary('xray')).exists()) ||
+        (Platform.isWindows &&
+            await windowsLite(File(Platform.resolvedExecutable).parent));
+    runApp(App(vault, await vault.load(), lite: lite));
   } catch (_) {
     runApp(
       const MaterialApp(
@@ -54,7 +67,8 @@ Future<void> main() async {
 class App extends StatefulWidget {
   final Vault vault;
   final J state;
-  const App(this.vault, this.state, {super.key});
+  final bool lite;
+  const App(this.vault, this.state, {this.lite = false, super.key});
   @override
   State<App> createState() => _AppState();
 }
@@ -115,7 +129,7 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
-    if (const bool.fromEnvironment('IRAN_LITE')) s['xray'] = false;
+    if (widget.lite) s['xray'] = false;
     locked = s['lock'] == true;
     listener = AppLifecycleListener(
       onPause: guard,
@@ -1400,8 +1414,14 @@ class _AppState extends State<App> {
           }),
         ),
         section(t('هسته و مسیریابی', 'Core and routing')),
-        if (const bool.fromEnvironment('IRAN_LITE'))
-          const ListTile(title: Text('Lite · sing-box + OpenVPN'))
+        if (widget.lite)
+          ListTile(
+            title: Text(
+              Platform.isAndroid
+                  ? 'Lite · sing-box + OpenVPN'
+                  : 'Lite · sing-box + OpenVPN Connect',
+            ),
+          )
         else
           SwitchListTile(
             title: const Text('Xray'),

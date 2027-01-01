@@ -8,6 +8,10 @@
 
 پشتیبان رمزگذاری‌شده فقط شامل پروفایل‌ها، نام‌ها و پوشه‌هاست. آن را از کلیپ‌بورد در فایل ذخیره کنید. بازیابی، پروفایل‌ها را به‌صورت محلی ادغام می‌کند. رمز فراموش‌شده قابل بازیابی نیست. لینک و کد QR عادی حاوی اطلاعات اتصال هستند.
 
+## انتخاب نسخه
+
+برای کمترین حجم، بستهٔ Lite متناسب با دستگاه را دریافت کنید. اگر پروفایل به Xray یا XHTTP وابسته است نسخهٔ کامل لازم است. در هر دو نسخه برای فایل‌های OpenVPN روی ویندوز و مک نصب OpenVPN Connect لازم است. در اندروید موتور OpenVPN داخل هر دو APK قرار دارد. حجم برنامه پس از نصب از حجم دانلود بیشتر است.
+
 ## Development
 
 Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). No tag or public release is created. The Android test build is debug signed. Never use its identity for public distribution.
@@ -33,7 +37,7 @@ Use `python tool/prepare.py android`, `windows` or `macos` on the matching build
 | 0.4 | sing-box process, loopback mixed listener, stdin configuration | Extended transport and platform matrix |
 | 0.5 | Android VPN permission, foreground service, tun2socks, app exclusions | Device validation, revocation, reboot and network handoff |
 | 0.6 | Windows local, system and TUN configuration | Service, elevation and proxy restoration tests |
-| 0.7 | macOS desktop proxy configuration | Native packet tunnel, entitlements, signing, notarization and DMG |
+| 0.7 | macOS desktop proxy configuration | Native packet tunnel, entitlements, signing and notarization |
 | 0.8 | Bounded TCP probes, automatic URL testing among favorites | UDP quality, packet loss and upload benchmark |
 | 0.9 | Optional direct LAN, custom suffix and .ir rules, HTTPS DNS for intercepted port 53 | Kill switch, verified leak prevention, domain/IP datasets, native lock validation |
 | 1.0 | Automated checks and internal build pipeline | Stable signing identity, regression and physical-device acceptance |
@@ -50,8 +54,8 @@ Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-cor
 
 The dashboard adapts to compact and wide layouts. QR camera import is enabled on Android and macOS. A device authentication gate can be enabled in Settings. Feed intervals are configured by tapping a feed. Active automatic refresh is limited to a running, disconnected app. Three TCP attempts produce a failure ratio and latency variation, not a packet loss measurement. The sing-box download check is opt-in and reads up to approximately 2 MiB from a user-supplied HTTPS file.
 
-Import a trusted self-contained .ovpn file with embedded CA using + and File. The Android build includes openvpn_flutter 2.0.2 and its OpenVPN engine, including in Lite. Windows and macOS require OpenVPN Connect installed. The desktop handoff exports a temporary profile and requests deletion after 90 seconds. Force quitting may leave this file behind. OpenVPN uses its own routes and DNS. Do not import untrusted files. External scripts, referenced files, and unsupported options are rejected. The UI does not report a desktop handoff as an active tunnel.
+Import a trusted self-contained .ovpn file with embedded CA using + and File. The Android build includes openvpn_flutter 2.0.2 and its OpenVPN engine, including in Lite. Windows and macOS require OpenVPN Connect installed. Desktop handoff writes an unencrypted temporary profile inside the app support directory. Failure triggers immediate cleanup. Accepted imports expire after 90 seconds. Startup retries cleanup of stale transfers after an interrupted session. OpenVPN Connect manages its imported copy. OpenVPN uses its own routes and DNS. Do not import untrusted files. External scripts, referenced files, and unsupported options are rejected. The UI does not report a desktop handoff as an active tunnel.
 
-Android Lite omits Xray. Both packages share the application ID and build code. Install only one. The internal build defaults to an ephemeral development certificate. Upgrading earlier debug builds is not assured. Export an encrypted backup before switching. For a managed build, set IRAN_KEYSTORE to an absolute path and inject IRAN_ALIAS, IRAN_STORE_PASSWORD and IRAN_KEY_PASSWORD securely on the signing machine. Never commit signing keys or passwords. Windows uses a per-user installer or portable ZIP. Choose one macOS DMG for your CPU. An ad hoc signature is not Apple notarization. Desktop crash recovery, device handoff and leak testing remain open. No stable distribution is authorized by this build.
+Lite omits Xray on all platforms. Android Lite and Full share the application ID and build code. Install only one. The internal build defaults to an ephemeral development certificate. Upgrading earlier debug builds is not assured. Export an encrypted backup before switching. For a managed build, set IRAN_KEYSTORE to an absolute path and inject IRAN_ALIAS, IRAN_STORE_PASSWORD and IRAN_KEY_PASSWORD securely on the signing machine. Never commit signing keys or passwords. Windows uses per-user installers or a full portable ZIP. Switching Windows Full to Lite disables Xray but may leave a previously installed binary on disk. Choose one macOS DMG for your CPU. An ad hoc signature is not Apple notarization. Desktop crash recovery, device handoff and leak testing remain open. No stable distribution is authorized by this build.
 
 OpenVPN plugin source and licensing: https://pub.dev/packages/openvpn_flutter/versions/2.0.2 and https://github.com/nizwar/openvpn_library/tree/b556517829

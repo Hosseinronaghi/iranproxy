@@ -1,7 +1,31 @@
+import 'dart:io';
+import 'package:iranproxy/ovpn.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iranproxy/profiles.dart';
 
 void main() {
+  test(
+    'stale OpenVPN transfers are cleaned without deleting live or unrelated files',
+    () async {
+      final root = await Directory.systemTemp.createTemp('handoff-test');
+      addTearDown(() => root.delete(recursive: true));
+      for (final name in ['transfer-old', 'transfer-active', 'unrelated']) {
+        final dir = await Directory('${root.path}/$name').create();
+        final f = await File(
+          '${dir.path}/IranProxy.ovpn',
+        ).writeAsString('test');
+        if (name != 'transfer-active')
+          await f.setLastModified(
+            DateTime.now().subtract(const Duration(minutes: 3)),
+          );
+      }
+      await cleanImports(folder: root);
+      expect(await Directory('${root.path}/transfer-old').exists(), false);
+      for (final entry in ['transfer-active', 'unrelated']) {
+        expect(await File('${root.path}/$entry/IranProxy.ovpn').exists(), true);
+      }
+    },
+  );
   for (final protocol in ['tcp-client', 'udp', 'udp6']) {
     test('OpenVPN $protocol', () {
       final f = parse(

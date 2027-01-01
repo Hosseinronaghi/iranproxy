@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 import 'dart:async';
 import 'package:openvpn_flutter/openvpn_flutter.dart';
 import 'vault.dart';
@@ -77,9 +78,60 @@ class Ovpn {
   void dispose() => _client.dispose();
 }
 
+Future<Directory> importRoot() async => Directory(
+  '${(await getApplicationSupportDirectory()).path}/openvpn-handoff',
+);
+
+// Remove only stale files we created. Never follow a link or delete unrelated files.
+Future<void> cleanImports({Directory? folder}) async {
+  try {
+    final root = folder ?? await importRoot();
+    if (await FileSystemEntity.type(root.path, followLinks: false) !=
+        FileSystemEntityType.directory)
+      return;
+    final cutoff = DateTime.now().subtract(const Duration(seconds: 90));
+    await for (final entry in root.list(followLinks: false)) {
+      if (entry is! Directory ||
+          !entry.uri.pathSegments
+              .where((s) => s.isNotEmpty)
+              .last
+              .startsWith('transfer-'))
+        continue;
+      try {
+        final f = File('${entry.path}/IranProxy.ovpn');
+        if (await FileSystemEntity.type(f.path, followLinks: false) ==
+                FileSystemEntityType.file &&
+            (await f.lastModified()).isBefore(cutoff)) {
+          await f.delete();
+          await entry.delete();
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+  } on FileSystemException {
+    return;
+  }
+}
+
 Future<void> desktopImport(String content) async {
-  final dir = await Directory.systemTemp.createTemp('IranProxy-');
+  final root = await importRoot();
+  await root.create(recursive: true);
+  if (await FileSystemEntity.type(root.path, followLinks: false) !=
+      FileSystemEntityType.directory)
+    throw StateError('Unavailable');
+  final dir = await root.createTemp('transfer-');
   final profile = File('${dir.path}/IranProxy.ovpn');
+  var accepted = false;
+  Future<void> remove() async {
+    try {
+      await profile.delete();
+      await dir.delete();
+    } on FileSystemException {
+      return;
+    }
+  }
+
   try {
     await profile.writeAsString(content, flush: true);
     final path =
@@ -94,11 +146,12 @@ Future<void> desktopImport(String content) async {
             '--import-profile=${profile.path}',
           ]).timeout(const Duration(seconds: 30));
     if (result.exitCode != 0) throw StateError('Import failed');
+    accepted = true;
   } finally {
-    Timer(const Duration(seconds: 90), () async {
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
-    });
+    if (accepted) {
+      Timer(const Duration(seconds: 90), remove);
+    } else {
+      await remove();
+    }
   }
 }

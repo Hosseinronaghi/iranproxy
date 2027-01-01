@@ -104,6 +104,22 @@ void main() {
       'one',
     );
   });
+  testWidgets(
+    'Lite disables a previously selected Xray engine and hides the switch',
+    (tester) async {
+      final s = await vault.load();
+      s['lang'] = 'en';
+      s['xray'] = true;
+      await tester.pumpWidget(App(vault, s, lite: true));
+      await tester.pumpAndSettle();
+      expect(s['xray'], false);
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Xray'), findsNothing);
+      expect(find.textContaining('Lite · sing-box'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   for (final width in [320.0, 360.0, 800.0, 1150.0]) {
     testWidgets('RTL and English navigation $width', (tester) async {
       tester.view.devicePixelRatio = 1;

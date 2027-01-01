@@ -45,6 +45,7 @@ class MainActivity: FlutterFragmentActivity() {
                         }
                     }.start()
                 }
+                "sshCorePath" -> result.success(File(applicationInfo.nativeLibraryDir,"libsingbox.so").path)
                 "network" -> {
                     val cm=getSystemService(ConnectivityManager::class.java)
                     val caps=cm.getNetworkCapabilities(cm.activeNetwork)

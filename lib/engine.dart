@@ -2,6 +2,8 @@ import 'smart.dart';
 import 'routing.dart';
 export 'routing.dart';
 import 'ssh.dart';
+import 'ssh_identity.dart';
+import 'ssh_route.dart';
 import 'ovpn.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +22,7 @@ J config(
   bool smart = false,
   bool bindPhysical = false,
   J? via,
+  List<SshRoute> sshRoutes = const [],
   String mode = 'local',
   int port = 2080,
   String? password,
@@ -42,6 +45,7 @@ J config(
   if (!dnsHosts.contains(dnsHost)) bad();
   if (!['https', 'tls', 'quic'].contains(resolver)) bad();
   final tun = mode == 'tun';
+  final detour = via != null && !sshRoutes.any((r) => r.outbound == 'upstream');
   final tcpOnly = [if (pool.isEmpty) out, ...pool, ?via].any(
     (v) =>
         v['type'] == 'ssh' ||
@@ -61,6 +65,7 @@ J config(
         'clash_api': {'external_controller': '127.0.0.1:2091', 'secret': api},
       },
     'inbounds': [
+      for (final r in sshRoutes) r.inbound,
       {
         'type': 'mixed',
         'listen': '127.0.0.1',
@@ -82,11 +87,11 @@ J config(
     ],
     if (pool.isEmpty && out['type'] == 'wireguard')
       'endpoints': [
-        {...out, 'tag': 'proxy', if (via != null) 'detour': 'upstream'},
+        {...out, 'tag': 'proxy', if (detour) 'detour': 'upstream'},
       ],
     'outbounds': [
       if (pool.isEmpty && out['type'] != 'wireguard')
-        {...out, 'tag': 'proxy', if (via != null) 'detour': 'upstream'}
+        {...out, 'tag': 'proxy', if (detour) 'detour': 'upstream'}
       else if (pool.isNotEmpty) ...[
         {
           'type': smart ? 'selector' : 'urltest',
@@ -126,6 +131,7 @@ J config(
       'final': 'proxy',
       'auto_detect_interface': tun || bindPhysical,
       'rules': [
+        for (final r in sshRoutes) r.rule,
         if (doh) {'port': 53, 'action': 'hijack-dns'},
         if (iran || domains.isNotEmpty) {'action': 'sniff'},
         if (domains.isNotEmpty)
@@ -268,6 +274,112 @@ class Engine {
     return '${dir.path}/$name${Platform.isWindows ? ".exe" : ""}';
   }
 
+  // Only an already-approved first hop receives credentials. The target's
+  // account and any user-supplied key are excluded from this discovery core.
+  Future<String> discoverSsh(
+    J target, {
+    J? via,
+    Map pins = const {},
+    SecurityContext? context,
+  }) async {
+    final transport = SshBridges();
+    Process? helper;
+    try {
+      SshRoute? route;
+      if (via != null) {
+        if (['wireguard', 'openvpn'].contains(via['type'])) bad();
+        final hop = via['type'] == 'ssh'
+            ? await transport.wrap(
+                pinnedSsh(via, pins),
+                token(),
+                context: context,
+              )
+            : via;
+        route = await SshRoute.allocate(token(), 'upstream');
+        final data = jsonEncode({
+          'log': {'disabled': true},
+          'inbounds': [route.inbound],
+          'outbounds': [
+            {...hop, 'tag': 'upstream'},
+          ],
+          'dns': {
+            'servers': [
+              {'type': 'local', 'tag': 'bootstrap'},
+            ],
+          },
+          'route': {
+            'final': 'upstream',
+            'default_domain_resolver': 'bootstrap',
+          },
+        });
+        final executable =
+            testCore ??
+            (Platform.isAndroid
+                ? (await channel.invokeMethod<String>('sshCorePath'))!
+                : binary('sing-box'));
+        final proc = helper = await Process.start(executable, [
+          'run',
+          '-c',
+          'stdin',
+        ]);
+        proc.stdout.drain<void>();
+        proc.stderr.drain<void>();
+        var exited = false;
+        proc.exitCode.then((_) {
+          exited = true;
+        });
+        proc.stdin.add(utf8.encode(data));
+        await proc.stdin.close().timeout(const Duration(seconds: 3));
+        var ready = false;
+        for (var i = 0; i < 60 && !exited; i++) {
+          if (await socksReady(route.port, auth: true)) {
+            ready = true;
+            break;
+          }
+          await Future.delayed(const Duration(milliseconds: 50));
+        }
+        if (!ready || exited) throw StateError('First hop unavailable');
+      }
+      if (route == null && (target['ip_transport'] ?? 'direct') == 'direct') {
+        return await readSshHostKey(target['server'], target['server_port']);
+      }
+      final tunnel = await transport.wrap(
+        {
+          for (final key in [
+            'server',
+            'server_port',
+            'ip_transport',
+            'ip_path',
+            'ip_sni',
+          ])
+            if (target.containsKey(key)) key: target[key],
+        },
+        token(),
+        discovery: true,
+        route: route,
+        context: context,
+      );
+      return await readSshHostKey(
+        tunnel['server'],
+        tunnel['server_port'],
+        gate: tunnel['client_version'],
+      );
+    } finally {
+      transport.close();
+      if (helper != null) {
+        final proc = helper;
+        proc.kill();
+        await proc.exitCode.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {
+            proc.kill(ProcessSignal.sigkill);
+            return -1;
+          },
+        );
+      }
+    }
+  }
+
   SshBridges? bridges;
   void closeBridges() {
     bridges?.close();
@@ -332,14 +444,25 @@ class Engine {
               .firstOrNull;
     if (state['via'] != null && (x || via == null || via['id'] == p['id']))
       bad();
+    final routesByTag = <String, SshRoute>{};
     Future<J> prepare(J o, {bool second = false}) async {
       if (!android &&
           (pointsAtListener(o, port) || guarded && pointsAtListener(o, 2080)))
         throw StateError('Proxy loop');
       if (o['type'] != 'ssh') return o;
       final wrapped = (o['ip_transport'] ?? 'direct') != 'direct';
-      if (wrapped && (mode == 'tun' || second)) bad();
-      return bridges!.wrap(pinnedSsh(o, state['sshPins'] ?? {}), token());
+      SshRoute? route;
+      if (wrapped && (mode == 'tun' || second)) {
+        // A wrapped final hop must carry its TCP connection over upstream.
+        // TUN sockets also originate in the core so they use the physical interface.
+        final tag = second ? 'upstream' : 'direct';
+        route = routesByTag[tag] ??= await SshRoute.allocate(token(), tag);
+      }
+      return bridges!.wrap(
+        pinnedSsh(o, state['sshPins'] ?? {}),
+        token(),
+        route: route,
+      );
     }
 
     final primary = pool.isEmpty
@@ -367,6 +490,7 @@ class Engine {
               pool: pool,
               smart: state['smart'] == true,
               via: hop,
+              sshRoutes: routesByTag.values.toList(),
               mode: system || guarded ? 'local' : mode,
               bindPhysical: guarded && mode == 'tun',
               port: port,

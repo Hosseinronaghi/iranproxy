@@ -26,27 +26,29 @@ Windows v1.3.2 is unsigned. The project is seeking SignPath Foundation support f
 
 برای کمترین حجم، بستهٔ Lite متناسب با دستگاه را دریافت کنید. اگر پروفایل به Xray یا XHTTP وابسته است نسخهٔ کامل لازم است. در هر دو نسخه برای فایل‌های OpenVPN روی ویندوز و مک نصب OpenVPN Connect لازم است. در اندروید موتور OpenVPN داخل هر دو APK قرار دارد. حجم برنامه پس از نصب از حجم دانلود بیشتر است.
 
-## 1.3.2+19 · Connection checks
+## 1.3.3+20 · SSH host verification
 
-در اتصال مستقیم SSH، آدرس، پورت (پیش‌فرض ۲۲)، نام کاربری و رمز عبور را وارد کنید. برنامه پیش از ارسال اطلاعات ورود، کلید عمومی سرور را دریافت می‌کند. بار اول اثر انگشت را با مدیر سرور تطبیق دهید و در صورت تطابق تأیید کنید. کلید تأییدشده برای همان میزبان و پورت ذخیره می‌شود. در صورت تغییر کلید، از منوی «کلید میزبان» فقط پس از تطبیق با ارائه‌دهنده آن را تغییر دهید. برای مقصد پشت سرور واسط یا انتقال سفارشی، کلید عمومی را از ارائه‌دهنده بگیرید.
+برای ورود با رمز در حالت مستقیم، TLS، WS یا WSS، آدرس، پورت، نام کاربری و رمز عبور را وارد کنید. برای وب‌سوکت مسیر مناسب و برای TLS نام میزبان گواهی را از سرویس‌دهنده بگیرید. کادر «کلید عمومی میزبان» اختیاری است. می‌توانید از لینک عادی SSH، قالب `sn://ssh` یا پروفایل پشتیبانی‌شده هم استفاده کنید.
+
+در نخستین اتصال، برنامه کلید میزبان را از مسیر انتخابی دریافت می‌کند. اثر انگشت را با مدیر سرور تطبیق دهید و فقط در صورت تطابق تأیید کنید. اگر واسط SSH تنظیم شده باشد ابتدا هویت واسط و سپس مقصد بررسی می‌شود. در صورت تغییر کلید، پیش از بازبینی در منوی «کلید میزبان»، اثر انگشت جدید را از راه مطمئن بررسی کنید. رمز عبور یا کلید خصوصی را در کادر کلید عمومی وارد نکنید. اگر سرور ورود با رمز را غیرفعال کرده باشد، به روش ورود پشتیبانی‌شدهٔ همان سرور نیاز دارید.
 
 «تونل فعال» وضعیت هسته را نشان می‌دهد. «بررسی اینترنت» پاسخ HTTPS با کد ۲۰۴ را از طریق پروکسی محلی با گوگل و کلادفلر آزمایش می‌کند. برای اجرای آن در شروع اتصال معمولی، گزینهٔ مربوط را در تنظیمات فعال کنید. این بررسی از مسیر داخل هسته می‌گذرد و پوشش برنامه‌ها توسط VPN اندروید را ثابت نمی‌کند. شکست بررسی اتصال را قطع یا دوباره برقرار نمی‌کند.
 
-Direct SSH uses dartssh2 for an unauthenticated first-contact key exchange only. The client rejects this first handshake before login. After explicit confirmation, sing-box checks the stored host key when authenticating the actual session. A destination behind another hop is never contacted directly for automatic key discovery.
+In Lite and Full, leave the host key blank for automatic discovery on direct, TLS, WS and WSS connections. Supply any SNI or WebSocket path required by your provider. The discovery exchange stops before account authentication. Compare the fingerprint with your provider before approving it. When a first hop is configured, IranProxy verifies any SSH first hop before using it to reach the final host. Discovery never retries the destination directly if the first hop fails. The actual SSH session checks the saved key. A server that only permits public-key authentication still requires a client key.
 
 ## 1.2.0+15 • SSH, subscriptions and disconnect
 
 **فارسی**
 
 * در بخش افزودن، «از کلیپ‌بورد» را انتخاب کنید. لینک‌های SSH ساده و `sn://ssh?` در پیام چندخطی و QR شناخته می‌شوند. متن نمونه یا لینک خراب رد می‌شود. هر لینک ممکن است شامل رمز یا کلید خصوصی باشد.
-* برای سرور جدید SSH، نام کاربری، میزبان، پورت و رمز یا فایل کلید OpenSSH را انتخاب کنید. کلید عمومی میزبان را از راهی معتبر بگیرید. در نخستین اتصال، اثر انگشت نمایش‌داده‌شده را با اثر انگشت اعلام‌شده توسط مدیر سرور تطبیق دهید. امکان بازبینی از منوی «کلید میزبان» هر سرور وجود دارد. تغییر کلید از طریق اشتراک به‌صورت خودکار تأیید نمی‌شود.
+* برای سرور جدید SSH، نام کاربری، میزبان، پورت و رمز یا فایل کلید OpenSSH را انتخاب کنید. درج کلید عمومی میزبان اختیاری است. در نخستین اتصال، اثر انگشت نمایش‌داده‌شده را با اثر انگشت اعلام‌شده توسط مدیر سرور تطبیق دهید. امکان بازبینی از منوی «کلید میزبان» هر سرور وجود دارد. تغییر کلید از طریق اشتراک به‌صورت خودکار تأیید نمی‌شود.
 * برای اتصال با واسط HTTP CONNECT یا دو سرور SSH، سرور مقصد را انتخاب کنید و از تنظیمات، سرور واسط را به عنوان گام نخست تعیین کنید. برای SSH از sing-box استفاده می‌شود. وب‌سوکت به سرور سازگار با فریم باینری نیاز دارد.
 * «اشتراک‌ها» لینک HTTPS و لینک نصب اشتراک را می‌پذیرد. از منوی هر کارت، نام، نشانی، فیلتر نمایشی، زمان‌بندی و User-Agent را تغییر دهید. لمس تعداد سرورها همان گروه را باز می‌کند. هنگام خطای دریافت یا محتوای ناقص، آخرین فهرست معتبر باقی می‌ماند.
 * «قطع» درخواست توقف سرویس را ثبت می‌کند. پاسخ آماری دیررس مجاز به برگرداندن رابط به حالت متصل نیست. برای OpenVPN روی دسکتاپ از کنترل‌های OpenVPN Connect استفاده کنید.
 
 **Scope and verification**
 
-Both editions use the same SSH implementation. Only transport establishment and TLS/WS framing use the optional ephemeral loopback relay. The bundled sing-box verifies the SSH server, authenticates and forwards TCP. Direct SSH uses an OS TCP keepalive (30 s idle, 10 s interval) and opens a fresh SSH session on demand after connection loss. Manual stop takes precedence. There is no general UDP forwarding in SSH. Use plain SSH over an HTTP or second SSH hop. TLS/WS/WSS as a final hop combined with another upstream and desktop TUN with the Dart relay are explicitly rejected. Keep the app running during relay use. No remote shell or command execution is provided.
+Both editions use the same SSH implementation. Only transport establishment and TLS/WS framing use the optional ephemeral loopback relay. The bundled sing-box verifies the SSH server, authenticates and forwards TCP. Direct SSH uses an OS TCP keepalive (30 s idle, 10 s interval) and opens a fresh SSH session on demand after connection loss. Manual stop takes precedence. There is no general UDP forwarding in SSH. Wrapped SSH destinations use an authenticated loopback listener for the upstream hop. In Windows TUN mode the core opens the outer connection on the physical interface. Keep the app running during relay use. No remote shell or command execution is provided.
 
 NekoBox SSH v0 records use a bounded zlib and Kryo string codec. Custom embedded config overrides are rejected. Sharing plain SSH generates an sn link. Extended transports share a JSON profile or the original URI. Oversize QR data is copy-only. Shared data is sensitive.
 

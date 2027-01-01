@@ -2,7 +2,7 @@ name: Private platform checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, development/portable-1.3.1, development/smart-1.3, development/apps-1.2, development/ssh-1.2]
+    branches: [main, development/ssh-auto-20, development/portable-1.3.1, development/smart-1.3, development/apps-1.2, development/ssh-1.2]
 permissions:
   contents: read
 concurrency:
@@ -40,7 +40,17 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart run tool/icons.dart
       - run: dart analyze lib test tool/icons.dart
-      - run: bash tool/ssh_check.sh
+      - name: Disposable SSH username and password test
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/fixture"
+          "$RUNNER_TEMP/fixture/bin/pip" install 'asyncssh==2.22.0'
+          "$RUNNER_TEMP/fixture/bin/python" tool/password_fixture.py &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..30}; do test -s build/test-public-key && break || sleep 1; done
+          test -s build/test-public-key
+          bash tool/ssh_check.sh
       - run: python3 tool/check_process_routes.py build/tool/sing-box
   build:
     if: github.ref == 'refs/heads/main' && needs.verify.outputs.package == 'true'

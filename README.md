@@ -4,17 +4,17 @@ IranProxy is an open-source proxy and VPN client for Android, Windows and macOS.
 
 [Code signing policy](SIGNING.md) · [Privacy policy | حریم خصوصی](PRIVACY.md) · [GPL-3.0-only](LICENSE)
 
-Windows v1.3.1 is unsigned. The project is seeking SignPath Foundation support for Lite and Full installers and portable executables.
+Windows v1.3.2 is unsigned. The project is seeking SignPath Foundation support for Lite and Full installers and portable executables.
 
-[وب‌سایت ایران‌پروکسی](https://hosseinronaghi.github.io/iranproxy/) · [انتخاب نسخه و دانلود](https://hosseinronaghi.github.io/iranproxy/#downloads) · [راهنمای شروع](https://hosseinronaghi.github.io/iranproxy/#guide)
+[English website](https://hosseinronaghi.github.io/iranproxy/en/) · [وب‌سایت ایران‌پروکسی](https://hosseinronaghi.github.io/iranproxy/) · [انتخاب نسخه و دانلود](https://hosseinronaghi.github.io/iranproxy/#downloads) · [راهنمای شروع](https://hosseinronaghi.github.io/iranproxy/#guide)
 
-**[دریافت ایران‌پروکسی ۱٫۳٫۱ (بیلد ۱۸)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1)** | Android arm64, Windows x64, macOS
+**[دریافت ایران‌پروکسی ۱٫۳٫۲ (بیلد ۱۹)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.2)** | Android arm64, Windows x64, macOS
 
 جلوگیری از نشت ترافیک در همهٔ شرایط شبکه تضمین نمی‌شود. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
 
 برای افزودن سرور، دکمهٔ + را بزنید. لینک، متن چندخطی، فایل، تصویر QR یا اشتراک HTTPS را انتخاب کنید. در صفحهٔ سرورها، یک مورد را انتخاب و دکمهٔ اتصال را لمس کنید. آزمون TCP فقط دسترسی به پورت را می‌سنجد. حالت انتخاب خودکار به ۲ تا ۲۰ سرور ستاره‌دار نیاز دارد و درخواست آزمایشی به www.gstatic.com می‌فرستد.
 
-[دانلود مستقیم هر دو ویرایش و اطلاعات انتشار](docs/v1.3.1.md) · [راهنمای نسخهٔ پرتابل ویندوز و به‌روزرسانی اندروید](docs/portable-fa.md)
+[دانلود مستقیم هر دو ویرایش و اطلاعات انتشار](docs/v1.3.2.md) · [راهنمای نسخهٔ پرتابل ویندوز و به‌روزرسانی اندروید](docs/portable-fa.md)
 
 [راهنمای اتصال هوشمند، دامنهٔ محافظ و ارتقای اندروید](docs/build17-fa.md)
 
@@ -26,7 +26,7 @@ Windows v1.3.1 is unsigned. The project is seeking SignPath Foundation support f
 
 برای کمترین حجم، بستهٔ Lite متناسب با دستگاه را دریافت کنید. اگر پروفایل به Xray یا XHTTP وابسته است نسخهٔ کامل لازم است. در هر دو نسخه برای فایل‌های OpenVPN روی ویندوز و مک نصب OpenVPN Connect لازم است. در اندروید موتور OpenVPN داخل هر دو APK قرار دارد. حجم برنامه پس از نصب از حجم دانلود بیشتر است.
 
-## 1.3.2+19 · Connection checks (development)
+## 1.3.2+19 · Connection checks
 
 در اتصال مستقیم SSH، آدرس، پورت (پیش‌فرض ۲۲)، نام کاربری و رمز عبور را وارد کنید. برنامه پیش از ارسال اطلاعات ورود، کلید عمومی سرور را دریافت می‌کند. بار اول اثر انگشت را با مدیر سرور تطبیق دهید و در صورت تطابق تأیید کنید. کلید تأییدشده برای همان میزبان و پورت ذخیره می‌شود. در صورت تغییر کلید، از منوی «کلید میزبان» فقط پس از تطبیق با ارائه‌دهنده آن را تغییر دهید. برای مقصد پشت سرور واسط یا انتقال سفارشی، کلید عمومی را از ارائه‌دهنده بگیرید.
 
@@ -93,13 +93,13 @@ Only import profiles from trusted providers. The app may omit unsupported transp
 
 Dependencies include [sing-box](https://github.com/SagerNet/sing-box), [Xray-core](https://github.com/XTLS/Xray-core), [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and the Flutter packages in pubspec.lock. See the [component sources and notices](docs/components.md) for this release. Review distribution terms before redistributing binaries.
 
-## Platform notes for 1.3.1
+## Platform notes for 1.3.2
 
 The dashboard adapts to compact and wide layouts. QR camera import is enabled on Android and macOS. A device authentication gate can be enabled in Settings. Feed intervals are configured by tapping a feed. Active automatic refresh is limited to a running, disconnected app. Three TCP attempts produce a failure ratio and latency variation, not a packet loss measurement. The sing-box download check is opt-in and reads up to approximately 2 MiB from a user-supplied HTTPS file.
 
 Import a trusted self-contained .ovpn file with embedded CA using + and File. The Android build includes openvpn_flutter 2.0.2 and its OpenVPN engine, including in Lite. Windows and macOS require OpenVPN Connect installed. Desktop handoff writes an unencrypted temporary profile under the app support directory for installed builds or the system temporary directory for Windows portable builds. The app attempts to delete it immediately on failure or after 90 seconds on success. Startup retries cleanup of stale transfers after an interrupted session. OpenVPN Connect manages its imported copy. OpenVPN uses its own routes and DNS. Do not import untrusted files. External scripts, referenced files, and unsupported options are rejected. The UI does not report a desktop handoff as an active tunnel.
 
-Lite omits Xray on all platforms. Android Lite and Full share the application ID, release certificate and version code. Install one edition at a time. Both signed build 18 packages passed in-place installation over their respective build 17 packages on an Android 11 emulator. Build 16 used a different key. Export an encrypted backup before removing any older build. Keep the signing key and passwords outside the repository. The distribution workflow checks the pinned public certificate in `tool/android-cert.sha256`.
+Lite omits Xray on all platforms. Android Lite and Full share the application ID, release certificate and version code. Install one edition at a time. Both signed build 19 packages passed in-place installation over their respective build 18 packages on an Android 11 emulator. Build 16 used a different key. Export an encrypted backup before removing any older build. Keep the signing key and passwords outside the repository. The distribution workflow checks the pinned public certificate in `tool/android-cert.sha256`.
 
 Windows offers per-user installers and separate Lite and Full portable ZIPs. Use a fresh writable folder for each ZIP. To upgrade a portable copy, exit the app and copy only `UserData` into the new folder beside `iranproxy.exe`. To switch PCs, move the whole folder after exiting and unlock it with the same password. See the [transfer guide](docs/portable-fa.md). The Windows executable has no Authenticode signature. Choose the macOS DMG for your CPU. The macOS build uses ad hoc signing and has no Apple notarization. Physical device handoff and leak testing remain open.
 
@@ -107,6 +107,6 @@ OpenVPN plugin source and licensing: https://pub.dev/packages/openvpn_flutter/ve
 
 ## License
 
-Copyright © IranProxy contributors. The original IranProxy source and build scripts, including those in v1.3.1, are free software. You may redistribute and modify them under the GNU General Public License, version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only). They are distributed without warranty. See the [full license](LICENSE). Third-party code, fonts, tools and assets retain their [respective licenses and notices](docs/components.md).
+Copyright © IranProxy contributors. The original IranProxy source and build scripts, including those in v1.3.2, are free software. You may redistribute and modify them under the GNU General Public License, version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only). They are distributed without warranty. See the [full license](LICENSE). Third-party code, fonts, tools and assets retain their [respective licenses and notices](docs/components.md).
 
 کد اصلی ایران‌پروکسی و اسکریپت‌های ساخت آن تحت مجوز عمومی گنو، فقط نسخهٔ سوم، منتشر می‌شوند. مجوز و حقوق اجزای دیگر محفوظ است.

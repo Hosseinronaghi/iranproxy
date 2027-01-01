@@ -4,7 +4,7 @@ IranProxy · Windows x64 · 2027-01-01
 
 ## Current status
 
-The IranProxy executables and installers in [v1.3.1 build 18](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1) are unsigned. The project is seeking free signing through SignPath Foundation. Approval and production signing are pending. SHA-256 checksums help compare files but do not authenticate the publisher.
+The IranProxy executables and installers in [v1.3.2 build 19](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.2) are unsigned. The project is seeking free signing through SignPath Foundation. Approval and production signing are pending. SHA-256 checksums help compare files but do not authenticate the publisher.
 
 The following credit applies only to future releases explicitly verified as signed under this program.
 
@@ -22,11 +22,11 @@ Only IranProxy outputs from [public GitHub Actions builds](https://github.com/Ho
 
 For a release marked signed, extract portable archives first. Check Properties → Digital Signatures on the launcher or installer. In PowerShell, run `Get-AuthenticodeSignature .\iranproxy.exe | Format-List Status,SignerCertificate` with the actual file name. Require Valid and the expected SignPath Foundation signer. Check final file hashes against the corresponding release. If verification fails, stop and [report the file and release](https://github.com/Hosseinronaghi/iranproxy/issues) without private data.
 
-[Privacy policy](https://hosseinronaghi.github.io/iranproxy/policies.html#privacy) · [License](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE) · [Foundation rules](https://signpath.org/terms)
+[Privacy policy](https://hosseinronaghi.github.io/iranproxy/policies.html#privacy-fa) · [License](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE) · [Foundation rules](https://signpath.org/terms)
 
 ## سیاست امضای نرم‌افزار
 
-فایل‌های اجرایی ایران‌پروکسی و نصب‌کننده‌های ویندوز نسخهٔ ۱٫۳٫۱ بیلد ۱۸ امضای رسمی ندارند. استفاده از خدمات بنیاد به پذیرش پروژه و تأیید جداگانهٔ هر درخواست امضا وابسته است. مسئول کد، بازبینی تغییرات و تأیید دستی انتشار، حساب Hosseinronaghi است.
+فایل‌های اجرایی ایران‌پروکسی و نصب‌کننده‌های ویندوز نسخهٔ ۱٫۳٫۲ بیلد ۱۹ امضای رسمی ندارند. استفاده از خدمات بنیاد به پذیرش پروژه و تأیید جداگانهٔ هر درخواست امضا وابسته است. مسئول کد، بازبینی تغییرات و تأیید دستی انتشار، حساب Hosseinronaghi است.
 
 برنامه این است که فایل اجرایی برنامه برای نسخه‌های سبک و کامل پیش از بسته‌بندی و هر دو نصب‌کننده پس از ساخت امضا شوند. در نسخهٔ پرتابل، امضای فایل اجرایی داخل ZIP را پس از استخراج بررسی کنید. فایل‌های اجرایی و کتابخانه‌های دیگر پروژه‌ها با امضای ایران‌پروکسی امضا نمی‌شوند.
 

@@ -92,8 +92,8 @@ void main() {
         apps: const AppRoutes(AppMode.only, ['vpn.exe']),
       )['route'];
       final list = routes['rules'] as List;
-      expect(list.first['action'], 'sniff');
-      expect(list[1]['action'], 'hijack-dns');
+      expect(list.first['action'], 'hijack-dns');
+      expect(list[1]['action'], 'sniff');
       expect(list[3]['ip_cidr'], ['192.0.2.0/24']);
       expect(list[4], {
         'process_name': ['vpn.exe'],

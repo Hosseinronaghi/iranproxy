@@ -1,8 +1,10 @@
 import 'monitor.dart';
+import 'route_check.dart';
 import 'smart.dart';
 import 'session.dart';
 import 'sn.dart';
 import 'ssh.dart';
+import 'ssh_identity.dart';
 import 'dashboard.dart';
 import 'style.dart';
 import 'ovpn.dart';
@@ -107,6 +109,45 @@ class _AppState extends State<App> {
 
   List<String> diagnostic = [];
   SmartMonitor? monitor;
+  int? checkedLatency;
+  DateTime? checkedAt;
+  bool checkingPath = false;
+
+  Future<void> checkPath() async {
+    final port = engine.localPort;
+    if (checkingPath || port == null || !online || engine.blocked) return;
+    final epoch = session.generation;
+    final password = engine.localPassword;
+    setState(() => checkingPath = true);
+    try {
+      final delays = await Future.wait(
+        checkUrls.map((url) async {
+          try {
+            return await verifyProxy204(port, password, Uri.parse(url).host);
+          } catch (_) {
+            return -1;
+          }
+        }),
+      );
+      if (!mounted || !session.current(epoch) || !online || engine.blocked)
+        return;
+      final best = delays.where((v) => v > 0).toList()..sort();
+      checkedLatency = best.firstOrNull;
+      checkedAt = DateTime.now();
+      if (best.isEmpty) {
+        notice(
+          t(
+            'هر دو آزمون ناموفق بود. سرور، رمز، کلید میزبان و DNS را بررسی کنید. تونل قطع نشد.',
+            'Both checks failed. Check the server, credentials, host key and DNS. The tunnel remains active.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted && session.generation == epoch)
+        setState(() => checkingPath = false);
+    }
+  }
+
   String? get smartName =>
       online && monitor != null ? monitor!.rows[monitor!.index]['name'] : null;
   J? runningPlan;
@@ -672,7 +713,7 @@ class _AppState extends State<App> {
     }
   }
 
-  Future<bool> trust(J out, {bool manage = false}) async {
+  Future<bool> trust(J out, {bool manage = false, bool direct = true}) async {
     final id = sshId(out);
     final approved = s.putIfAbsent('sshPins', () => <String, dynamic>{}) as Map;
     final saved = hostKeys(approved[id]);
@@ -688,6 +729,23 @@ class _AppState extends State<App> {
         ),
       );
       return false;
+    }
+    if (!manage &&
+        direct &&
+        proposed.isEmpty &&
+        (out['ip_transport'] ?? 'direct') == 'direct') {
+      try {
+        proposed = [await readSshHostKey(out['server'], out['server_port'])];
+      } catch (_) {
+        notice(
+          t(
+            'دریافت کلید SSH ممکن نشد. آدرس، پورت و دسترسی سرور را بررسی کنید.',
+            'Could not read the SSH host key. Check server address, port and reachability.',
+          ),
+        );
+        return false;
+      }
+      if (!mounted || locked) return false;
     }
     if (manage || proposed.isEmpty) {
       final value = await prompt(
@@ -706,8 +764,8 @@ class _AppState extends State<App> {
     if (!await confirm(
       '$id\n\n$summary\n\n' +
           t(
-            'اثر انگشت را با مدیر سرور تطبیق دهید. ذخیره شود؟',
-            'Verify these fingerprints with your provider. Save?',
+            'اثر انگشت را با مدیر سرور تطبیق دهید. به این سرور اعتماد دارید؟',
+            'Check the fingerprint with your provider. Trust this server and save?',
           ),
     ))
       return false;
@@ -717,6 +775,9 @@ class _AppState extends State<App> {
 
   Future<void> connect() async {
     diagnostic = [];
+    checkedLatency = null;
+    checkedAt = null;
+    checkingPath = false;
     if (online) {
       session.stop();
       setState(() => stopping = true);
@@ -892,9 +953,17 @@ class _AppState extends State<App> {
         if (row['out']['type'] != 'ssh') continue;
         if ((cfg['pool'] == true ? row['star'] == true : row == target) ||
             row['id'] == cfg['via']) {
-          if (!await trust(row['out'])) return;
+          // Never contact a destination directly if a first hop is configured.
+          if (!await trust(
+            row['out'],
+            direct: cfg['via'] == null || row['id'] == cfg['via'],
+          ))
+            return;
         }
       }
+      // A connection plan is a snapshot made before the first SSH approval.
+      // Carry the approved pins into this attempt, including a new empty vault.
+      if (s['sshPins'] != null) cfg['sshPins'] = s['sshPins'];
       if (cfg['smartDns'] == true) {
         dnsResult = await chooseDns(probeDns);
         cfg.addAll({
@@ -907,6 +976,9 @@ class _AppState extends State<App> {
     }
     runningPlan = cfg;
     session.connected();
+    if (!ov && cfg['verifyAtStart'] == true && cfg['smart'] != true) {
+      unawaited(checkPath());
+    }
     if (cfg['smart'] == true) {
       final epoch = session.generation;
       final secret = engine.secret;
@@ -1149,12 +1221,25 @@ class _AppState extends State<App> {
         ? t('در حال قطع…', 'Disconnecting…')
         : online && engine.blocked
         ? t('ترافیک متوقف شد', 'Traffic blocked')
+        : online && checkingPath
+        ? t('آزمون اینترنت…', 'Testing internet…')
+        : online &&
+              checkedAt != null &&
+              clock.difference(checkedAt!) < const Duration(minutes: 1)
+        ? checkedLatency == null
+              ? t('مسیر تأیید نشد', 'Route unverified')
+              : t(
+                  'مسیر تأیید شد · ${number(checkedLatency!)} ms',
+                  'Route verified · $checkedLatency ms',
+                )
         : online && monitor != null && monitor!.ms == null
         ? (monitor!.running
               ? t('در حال بررسی مسیر', 'Testing routes')
               : t('مسیر تأیید نشد', 'Route unverified'))
         : online
-        ? t('متصل', 'Connected')
+        ? monitor != null && monitor!.ms != null
+              ? t('مسیر منتخب فعال', 'Selected route active')
+              : t('تونل فعال', 'Tunnel active')
         : external
         ? 'OpenVPN Connect'
         : t('قطع', 'Disconnected');
@@ -1482,6 +1567,17 @@ class _AppState extends State<App> {
                   label: Text(t('باز کردن فایل', 'Open file')),
                 ),
               ],
+            ),
+          if (online && !ov && !engine.blocked && engine.localPort != null)
+            TextButton.icon(
+              icon: const Icon(Icons.wifi_find),
+              label: Text(
+                t(
+                  'بررسی اینترنت · گوگل و کلادفلر',
+                  'Test internet · Google and Cloudflare',
+                ),
+              ),
+              onPressed: checkingPath || busy ? null : checkPath,
             ),
           if (online &&
               !ov &&
@@ -2630,6 +2726,23 @@ class _AppState extends State<App> {
               ),
           ],
         ),
+        SwitchListTile(
+          title: Text(
+            t('بررسی اینترنت پس از اتصال', 'Test internet after connecting'),
+          ),
+          subtitle: Text(
+            t(
+              'آزمون HTTPS از پروکسی به گوگل و کلادفلر، بدون قطع یا اتصال مجدد. شامل OpenVPN نیست.',
+              'HTTPS checks via the proxy to Google and Cloudflare. No automatic reconnect. Excludes OpenVPN.',
+            ),
+          ),
+          value: s['verifyAtStart'] == true,
+          onChanged: online
+              ? null
+              : (value) => act(() {
+                  s['verifyAtStart'] = value;
+                }),
+        ),
         smartSettings(x),
         settingGroup(
           Icons.backup_outlined,
@@ -2723,11 +2836,11 @@ class _AppState extends State<App> {
           onPressed: () => showLicensePage(
             context: ui,
             applicationName: 'IranProxy',
-            applicationVersion: '1.3.1+18',
+            applicationVersion: '1.3.2+19',
           ),
           child: Text(t('مجوزها', 'Licenses')),
         ),
-        const Center(child: Text('IranProxy  ·  1.3.1+18')),
+        const Center(child: Text('IranProxy  ·  1.3.2+19')),
       ],
     );
   }

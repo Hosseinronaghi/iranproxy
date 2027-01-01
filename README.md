@@ -26,6 +26,14 @@ Windows v1.3.1 is unsigned. The project is seeking SignPath Foundation support f
 
 برای کمترین حجم، بستهٔ Lite متناسب با دستگاه را دریافت کنید. اگر پروفایل به Xray یا XHTTP وابسته است نسخهٔ کامل لازم است. در هر دو نسخه برای فایل‌های OpenVPN روی ویندوز و مک نصب OpenVPN Connect لازم است. در اندروید موتور OpenVPN داخل هر دو APK قرار دارد. حجم برنامه پس از نصب از حجم دانلود بیشتر است.
 
+## 1.3.2+19 · Connection checks (development)
+
+در اتصال مستقیم SSH، آدرس، پورت (پیش‌فرض ۲۲)، نام کاربری و رمز عبور را وارد کنید. برنامه پیش از ارسال اطلاعات ورود، کلید عمومی سرور را دریافت می‌کند. بار اول اثر انگشت را با مدیر سرور تطبیق دهید و در صورت تطابق تأیید کنید. کلید تأییدشده برای همان میزبان و پورت ذخیره می‌شود. در صورت تغییر کلید، از منوی «کلید میزبان» فقط پس از تطبیق با ارائه‌دهنده آن را تغییر دهید. برای مقصد پشت سرور واسط یا انتقال سفارشی، کلید عمومی را از ارائه‌دهنده بگیرید.
+
+«تونل فعال» وضعیت هسته را نشان می‌دهد. «بررسی اینترنت» پاسخ HTTPS با کد ۲۰۴ را از طریق پروکسی محلی با گوگل و کلادفلر آزمایش می‌کند. برای اجرای آن در شروع اتصال معمولی، گزینهٔ مربوط را در تنظیمات فعال کنید. این بررسی از مسیر داخل هسته می‌گذرد و پوشش برنامه‌ها توسط VPN اندروید را ثابت نمی‌کند. شکست بررسی اتصال را قطع یا دوباره برقرار نمی‌کند.
+
+Direct SSH uses dartssh2 for an unauthenticated first-contact key exchange only. The client rejects this first handshake before login. After explicit confirmation, sing-box checks the stored host key when authenticating the actual session. A destination behind another hop is never contacted directly for automatic key discovery.
+
 ## 1.2.0+15 • SSH, subscriptions and disconnect
 
 **فارسی**

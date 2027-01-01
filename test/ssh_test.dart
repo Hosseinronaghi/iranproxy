@@ -6,6 +6,8 @@ import 'package:iranproxy/add.dart';
 import 'package:iranproxy/engine.dart';
 import 'package:iranproxy/profiles.dart';
 import 'package:iranproxy/ssh.dart';
+import 'package:iranproxy/ssh_identity.dart';
+import 'package:iranproxy/route_check.dart';
 import 'package:iranproxy/vault.dart';
 
 void main() {
@@ -51,6 +53,120 @@ void main() {
       );
     },
     skip: Platform.environment['SB'] == null,
+  );
+  test('ordinary SSH password profile needs no hand-entered host key', () {
+    final row = parse(
+      compose('ssh', {
+        'host': 'example.test',
+        'port': '22',
+        'user': 'alice',
+        'password': '  secret  ',
+      }, false),
+    ).$1.single;
+    expect(row['out']['password'], '  secret  ');
+    expect(row['out']['host_key'], isNull);
+    expect(() => pinnedSsh(row['out'], {}), throwsFormatException);
+  });
+  test(
+    'discover OpenSSH identity before login and pin exactly this server key',
+    () async {
+      final key = await readSshHostKey('127.0.0.1', 31482);
+      expect(key, hostKeys(read('host.pub')).single);
+      final src = link('ssh://alice:p@127.0.0.1:31482')['out'];
+      final pinned = pinnedSsh(src, {
+        sshId(src): [key],
+      });
+      expect(pinned['host_key'], [key]);
+      expect(pinned['password'], 'p');
+    },
+    skip: lab == null || Platform.environment['NO_NETLINK'] == '1',
+  );
+
+  test('HTTP CONNECT on Android does not depend on upstream UDP DNS', () {
+    final settings = config({
+      'type': 'http',
+      'server': 'proxy.test',
+      'server_port': 80,
+    }, password: 'test');
+    expect(settings['route']['rules'].first['action'], 'hijack-dns');
+    expect(settings['dns']['servers'].last['detour'], 'proxy');
+    expect(settings['dns']['servers'].last['type'], 'https');
+  });
+  test('smart route change preserves open connections', () {
+    final settings = config(
+      {},
+      pool: [
+        {'type': 'direct'},
+        {'type': 'direct'},
+      ],
+      smart: true,
+    );
+    expect(settings['outbounds'].first['interrupt_exist_connections'], isFalse);
+  });
+  test(
+    'a listening proxy without a working route cannot verify connectivity',
+    () async {
+      final server = await ServerSocket.bind('127.0.0.1', 0);
+      addTearDown(server.close);
+      server.listen((peer) async {
+        await peer.first;
+        peer.add([5, 0]);
+        await peer.close();
+      });
+      await expectLater(
+        verifyProxy204(server.port, 'secret', 'localhost'),
+        throwsA(anything),
+      );
+    },
+  );
+
+  test(
+    'authenticated SOCKS carries an HTTPS response, rejecting HTTP 200',
+    () async {
+      final serverContext = SecurityContext()
+        ..useCertificateChain('$lab/cert.pem')
+        ..usePrivateKey('$lab/key.pem');
+      final trusted = SecurityContext()
+        ..setTrustedCertificates('$lab/cert.pem');
+      final server = await HttpServer.bindSecure('127.0.0.1', 0, serverContext);
+      addTearDown(() => server.close(force: true));
+      var code = 204;
+      server.listen((r) async {
+        r.response.statusCode = code;
+        await r.response.close();
+      });
+      final proc = await Process.start(Platform.environment['SB']!, [
+        'run',
+        '-c',
+        'stdin',
+      ]);
+      addTearDown(() async {
+        proc.kill();
+        await proc.exitCode;
+      });
+      proc.stdout.drain<void>();
+      proc.stderr.drain<void>();
+      proc.stdin.write(
+        jsonEncode(
+          config({'type': 'direct'}, port: 31488, password: 'fixture'),
+        ),
+      );
+      await proc.stdin.close();
+      for (int i = 0; i < 60 && !await listening(31488); i++) {
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      Future<int> check() => verifyProxy204(
+        31488,
+        'fixture',
+        '127.0.0.1',
+        context: trusted,
+        httpsPort: server.port,
+      );
+      expect(await check(), greaterThan(0));
+      code = 200;
+      await expectLater(check(), throwsA(isA<HttpException>()));
+    },
+    skip: lab == null || Platform.environment['SB'] == null,
   );
   for (final key in ['client', 'rsa']) {
     test('encrypted $key, local trust and HTTP or SSH first hop', () async {

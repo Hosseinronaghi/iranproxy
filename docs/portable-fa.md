@@ -1,3 +1,7 @@
+[Code signing policy](https://hosseinronaghi.github.io/iranproxy/policies.html#code-signing) · [حریم خصوصی](https://hosseinronaghi.github.io/iranproxy/policies.html#privacy) · [GPL-3.0-only](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE)
+
+نسخه‌های ویندوز این انتشار امضای رسمی ندارند. استفاده از خدمات SignPath Foundation منوط به پذیرش پروژه و تأیید امضاست.
+
 # ایران‌پروکسی همراه ویندوز، نسخهٔ ۱٫۳٫۱
 
 هر دو بستهٔ Portable برای ویندوز x64 اطلاعات را کنار برنامه، در پوشهٔ `UserData` ذخیره می‌کنند. تنظیمات، سرورها، رمزهای اتصال، اشتراک‌ها و نشانی‌های جایگزین، عضویت در گروه‌ها، ستاره‌ها، کلیدهای مورد اعتماد SSH، مسیرهای مستقیم، پروفایل‌های شبکه و تاریخچهٔ مصرف در یک پایگاه دادهٔ رمزگذاری‌شده می‌مانند.

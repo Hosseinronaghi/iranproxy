@@ -823,6 +823,19 @@ class _AppState extends State<App> {
       );
       return;
     }
+    if (windows && !ov && (cfg['mode'] == 'system' || cfg['mode'] == 'tun')) {
+      final system = cfg['mode'] == 'system';
+      final warning = system
+          ? t(
+              'پروکسی ویندوز تغییر می‌کند و برنامه‌های سازگار از این مسیر استفاده خواهند کرد. پس از قطع، تنظیمات پروکسی را بررسی کنید. ادامه می‌دهید؟',
+              'Change the Windows proxy for apps that use system settings? Check your proxy settings after disconnecting.',
+            )
+          : t(
+              'حالت TUN با دسترسی مدیر می‌تواند مسیر شبکه و DNS برنامه‌های دیگر را تغییر دهد. ادامه می‌دهید؟',
+              'TUN needs administrator access and can change network routes and DNS for other apps. Continue?',
+            );
+      if (!await confirm(warning)) return;
+    }
     if (ov && (hasDirectRules(cfg) || !android && apps.enabled)) {
       if (!await confirm(
         android

@@ -89,10 +89,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item build/tool/*.exe build/windows/x64/runner/Release/
           $bundle = "build/windows/x64/runner/Release"
+          Copy-Item LICENSE,PRIVACY.md,SIGNING.md "$bundle/"
+          Copy-Item notices "$bundle/notices" -Recurse
+          $notice = Get-Content PRIVACY.md -Raw -Encoding utf8
+          Set-Content build/windows-privacy.txt $notice -Encoding utf8BOM
           Set-Content "$bundle/data/edition.txt" full -Encoding ascii
           python tool/windows_portable.py "$bundle"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $version = ((Select-String -Path pubspec.yaml -Pattern '^version: ').Line -split ' ')[1].Split('+')[0]
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version: ').Line -split ' ')[1].Replace('+','.')
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" native/setup.iss
           if (!(Test-Path IranProxy-Setup-x64.exe)) { throw "Missing setup" }
           Move-Item "$bundle/xray.exe" build/tool/optional-xray.exe
@@ -103,6 +107,8 @@ jobs:
           python tool/windows_portable.py "$bundle" --lite
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tool/audit.py windows --lite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tool/check_windows_metadata.ps1 -Version $version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Windows portable storage and both extracted applications
         if: matrix.target == 'windows'

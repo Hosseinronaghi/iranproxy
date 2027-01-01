@@ -1,7 +1,28 @@
 from pathlib import Path
 
+import re
+
+
+def stamp_product(rc, manifest):
+    match = re.search(r'^version: (\d+\.\d+\.\d+)\+(\d+)$', manifest.read_text(), re.M)
+    if not match:
+        raise ValueError('Expected major.minor.patch+build')
+    version = '.'.join(match.groups())
+    if any(int(n) > 65535 for n in version.split('.')):
+        raise ValueError('Windows version component out of range')
+    text = rc.read_text(encoding='utf-8')
+    for key, value in [('ProductName', 'IranProxy'), ('ProductVersion', version),
+                       ('FileVersion', version)]:
+        text, count = re.subn(r'VALUE "' + key + r'",[^\r\n]+',
+                              lambda m: f'VALUE "{key}", "{value}" ' + r'"\0"', text)
+        if count != 1:
+            raise ValueError(f'Unexpected Runner.rc field {key}')
+    rc.write_text(text, encoding='utf-8')
+
+
 def prepare(root):
     folder = Path(root) / 'runner'
+    stamp_product(folder / 'Runner.rc', Path('pubspec.yaml'))
     main = folder / 'main.cpp'
     source = main.read_text().replace('L"iranproxy"', 'L"IranProxy"')
     setup = """

@@ -1,5 +1,11 @@
 # IranProxy
 
+IranProxy is an open-source proxy and VPN client for Android, Windows and macOS. Bring your own servers or subscriptions.
+
+[Code signing policy](SIGNING.md) · [Privacy policy | حریم خصوصی](PRIVACY.md) · [GPL-3.0-only](LICENSE)
+
+Windows v1.3.1 is unsigned. The project is seeking SignPath Foundation support for Lite and Full installers and portable executables.
+
 [وب‌سایت ایران‌پروکسی](https://hosseinronaghi.github.io/iranproxy/) · [انتخاب نسخه و دانلود](https://hosseinronaghi.github.io/iranproxy/#downloads) · [راهنمای شروع](https://hosseinronaghi.github.io/iranproxy/#guide)
 
 **[دریافت ایران‌پروکسی ۱٫۳٫۱ (بیلد ۱۸)](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.1)** | Android arm64, Windows x64, macOS
@@ -90,3 +96,9 @@ Lite omits Xray on all platforms. Android Lite and Full share the application ID
 Windows offers per-user installers and separate Lite and Full portable ZIPs. Use a fresh writable folder for each ZIP. To upgrade a portable copy, exit the app and copy only `UserData` into the new folder beside `iranproxy.exe`. To switch PCs, move the whole folder after exiting and unlock it with the same password. See the [transfer guide](docs/portable-fa.md). The Windows executable has no Authenticode signature. Choose the macOS DMG for your CPU. The macOS build uses ad hoc signing and has no Apple notarization. Physical device handoff and leak testing remain open.
 
 OpenVPN plugin source and licensing: https://pub.dev/packages/openvpn_flutter/versions/2.0.2 and https://github.com/nizwar/openvpn_library/tree/b556517829
+
+## License
+
+Copyright © IranProxy contributors. The original IranProxy source and build scripts, including those in v1.3.1, are free software. You may redistribute and modify them under the GNU General Public License, version 3 only, as published by the Free Software Foundation (SPDX: GPL-3.0-only). They are distributed without warranty. See the [full license](LICENSE). Third-party code, fonts, tools and assets retain their [respective licenses and notices](docs/components.md).
+
+کد اصلی ایران‌پروکسی و اسکریپت‌های ساخت آن تحت مجوز عمومی گنو، فقط نسخهٔ سوم، منتشر می‌شوند. مجوز و حقوق اجزای دیگر محفوظ است.

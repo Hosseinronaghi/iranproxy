@@ -116,3 +116,45 @@ header{height:70px;gap:10px}.brand{font-size:22px;gap:8px}.brand img{width:36px;
 .brand{font-size:19px}.brand img{width:32px;height:32px}.github{padding:0 8px}.cta{gap:15px}.cta .primary{font-size:14px;padding:10px 15px}.line h2{font-size:19px}.line a{font-size:12px}.intro p{font-size:15px}.file small{font-size:12px}.file{gap:7px}.card{padding:17px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+
+/* Shared English and Persian navigation */
+.language{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding-inline:6px;color:var(--green);font-size:15px;font-weight:680;white-space:nowrap}
+.language:hover{text-decoration:underline;text-underline-offset:5px}
+.actions,.brand{flex-shrink:0}
+[lang=en] .platform span{text-align:left}
+html[lang=en] .intro h1{letter-spacing:-.043em;font-size:clamp(54px,6.35vw,84px);line-height:1.26;margin-block:18px 14px}
+html[lang=en] .intro p{line-height:1.63;max-width:435px;padding-inline-end:20px}
+html[lang=en] #features p,html[lang=en] details p{line-height:1.72}
+html[lang=en] .issue .icon,html[lang=en] .line .icon,html[lang=en] .cta a:not(.primary) .icon{scale:-1 1}
+html[lang=en] .file strong{font-size:17px}
+html[lang=en] .platform span{font-size:13px}
+html[lang=en] .file small,.github,.cta a{white-space:nowrap}
+@media(max-width:970px){header{gap:26px}nav{gap:18px}.actions{gap:8px}}
+@media(max-width:910px){header nav{display:none}}
+@media(max-width:780px){.cta{gap:13px}.cta .primary{padding-inline:14px}}
+@media(max-width:720px){
+ html[lang=en] .intro h1{font-size:clamp(47px,12vw,61px);margin-block:10px 8px}
+ html[lang=en] .intro p{padding:0}
+ .language{font-size:14px;padding-inline:3px;min-height:38px}
+ .line{flex-wrap:wrap;gap:4px 12px}
+}
+@media(max-width:470px){
+ .github[dir=ltr]{font-size:0;width:38px;padding:0;gap:0}
+ .actions{gap:6px}
+ .brand{font-size:20px;gap:6px}
+ .brand img{width:33px;height:33px}
+ html[lang=en] .line h2{font-size:20px}
+ html[lang=en] .line a{font-size:12px}
+}
+@media(max-width:390px){
+ .wrap{width:92%}
+ header{gap:4px}
+ header .brand{font-size:18px;gap:5px}
+ header .brand img{width:29px;height:29px}
+ .language{font-size:13px}
+ .github:not([dir=ltr]){font-size:13px;padding-inline:7px}
+ .actions{gap:5px}
+ .cta{flex-wrap:wrap;gap:12px}
+ .cta .primary{padding-inline:12px}
+ html[lang=en] .line{flex-direction:column;align-items:flex-start}
+}

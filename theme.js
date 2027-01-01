@@ -23,3 +23,22 @@
     });
   });
 })();
+
+// Both translations work without JavaScript. Keep the current section when switching languages.
+document.addEventListener('DOMContentLoaded', () => {
+  const language = document.querySelector('.language');
+  if (!language) return;
+  const target = new URL(language.href);
+  function updateLink() {
+    const section = location.hash.slice(1);
+    const id = section.replace(/-fa$/, '');
+    if (['privacy', 'code-signing'].includes(id)) {
+      target.hash = id + (language.hreflang === 'fa' ? '-fa' : '');
+    } else {
+      target.hash = ['downloads', 'guide', 'features', 'windows', 'android', 'mac', 'license'].includes(section) ? section : '';
+    }
+    language.href = target.href;
+  }
+  updateLink();
+  window.addEventListener('hashchange', updateLink);
+});

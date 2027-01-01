@@ -1,10 +1,12 @@
 # IranProxy
 
-**نسخهٔ توسعهٔ خصوصی ۱٫۲٫۰** | Android arm64, Windows x64, macOS
+**نسخهٔ توسعهٔ خصوصی ۱٫۳٫۰ (بیلد ۱۷)** | Android arm64, Windows x64, macOS
 
 این پروژه هنوز نسخهٔ عمومی یا تضمین جلوگیری از نشت ترافیک ندارد. کلاینت به سرور متعلق به کاربر نیاز دارد. در حالت پروکسی محلی فقط برنامه‌هایی که از پورت ۲۰۸۰ روی 127.0.0.1 استفاده می‌کنند از تونل می‌گذرند. فعال شدن هسته به معنی تأیید اینترنت یا امنیت تمام ترافیک نیست.
 
 برای افزودن سرور، دکمهٔ + را بزنید. لینک، متن چندخطی، فایل، تصویر QR یا اشتراک HTTPS را انتخاب کنید. در صفحهٔ سرورها، یک مورد را انتخاب و دکمهٔ اتصال را لمس کنید. آزمون TCP فقط دسترسی به پورت را می‌سنجد. حالت انتخاب خودکار به ۲ تا ۲۰ سرور ستاره‌دار نیاز دارد و درخواست آزمایشی به www.gstatic.com می‌فرستد.
+
+[راهنمای اتصال هوشمند، دامنهٔ محافظ و ارتقای اندروید](docs/build17-fa.md)
 
 [راهنمای مسیریابی، میان‌برهای ویندوز و گزارش بازبینی بیلد ۱۶](docs/build16-fa.md)
 
@@ -36,7 +38,7 @@ Run `dart run tool/icons.dart test` after package resolution for tests or pass `
 
 ## Development
 
-Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). No tag or public release is created. The Android test build is debug signed. Never use its identity for public distribution.
+Use a clean checkout, Python 3.12+, curl and Flutter 3.50.4. Generated platform runners are intentionally ignored. The preparation script refuses to replace an existing runner. It pins engine archives by SHA-256. Platform build steps and internal packaging live in [.github/workflows/check.yml](.github/workflows/check.yml). No tag or public release is created. Android build outputs from check.yml are unsigned staging files. Use the certificate-verified packages produced by distribute.yml after offline signing. Never distribute an UNSIGNED artifact.
 
 For a disposable Linux CI runner with network namespace access, sudo, OpenSSH, system SQLite and curl:
 
@@ -63,7 +65,7 @@ Use `python tool/prepare.py android`, `windows` or `macos` on the matching build
 | 0.7 | macOS desktop proxy configuration | Native packet tunnel, entitlements, signing and notarization |
 | 0.8 | Bounded TCP probes, automatic URL testing among favorites | UDP quality, packet loss and upload benchmark |
 | 0.9 | Optional direct LAN, custom suffix and .ir rules, HTTPS DNS for intercepted port 53 | Kill switch, verified leak prevention, domain/IP datasets, native lock validation |
-| 1.0 | Automated checks and internal build pipeline | Stable signing identity, regression and physical-device acceptance |
+| 1.0 | Automated checks and internal build pipeline | Regression and physical-device acceptance |
 | 1.1 | Xray adapter including basic XHTTP, SOCKS5 local listener | Full protocol parity, advanced XHTTP options and routing |
 | 1.2 | Live chart, per-profile totals and rolling usage for sing-box or Android | Complete background statistics and desktop Xray metrics |
 

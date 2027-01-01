@@ -1,3 +1,4 @@
+import 'sn.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -80,6 +81,10 @@ J profile(J out, String name, String source) {
 }
 
 J link(String s) {
+  if (s.startsWith('sn://ssh?') || s.startsWith('sn://ssh:')) {
+    final (out, name) = readSn(s);
+    return profile(out, name, s);
+  }
   if (s.startsWith('vmess://')) {
     final m = jsonDecode(decode64(s.substring(8)));
     return profile(
@@ -360,8 +365,14 @@ J clash(Map m) {
     }
   } else {
     for (final line in const LineSplitter().convert(s)) {
-      if (line.trim().isNotEmpty && !line.startsWith('#'))
+      final sn = RegExp(r'sn://ssh[?:][a-zA-Z0-9_%+/=-]+').allMatches(line);
+      if (sn.isNotEmpty) {
+        for (final match in sn) {
+          add(() => link(match.group(0)!));
+        }
+      } else if (line.trim().isNotEmpty && !line.startsWith('#')) {
         add(() => link(line.trim()));
+      }
     }
   }
   if (result.isEmpty || result.length > 10000) bad();

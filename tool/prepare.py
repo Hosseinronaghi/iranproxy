@@ -27,6 +27,11 @@ if target=='android':
     root=P('android/app/src/main')
     dest=root/'kotlin/org/iranproxy/iranproxy'
     for f in P('native').glob('*.kt'):shutil.copy(f,dest)
+    replace(root/'AndroidManifest.xml','<queries>','''<queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>''')
     replace(root/'AndroidManifest.xml','<application','''<uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>

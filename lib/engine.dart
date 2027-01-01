@@ -1,3 +1,5 @@
+import 'routing.dart';
+export 'routing.dart';
 import 'ssh.dart';
 import 'ovpn.dart';
 import 'dart:convert';
@@ -11,28 +13,6 @@ String token() => List.generate(
   24,
   (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
-List<String> directDomains(String input) {
-  final domains = input
-      .split(',')
-      .map((d) => d.trim().toLowerCase())
-      .where((d) => d.isNotEmpty)
-      .toSet()
-      .toList();
-  for (final name in domains) {
-    if (name.length > 253 ||
-        !name.contains('.') ||
-        name
-            .split('.')
-            .any(
-              (label) => !RegExp(
-                r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
-              ).hasMatch(label),
-            ))
-      bad();
-  }
-  return domains;
-}
-
 J config(
   J out, {
   List<J> pool = const [],
@@ -43,6 +23,8 @@ J config(
   bool lan = false,
   bool iran = false,
   List<String> domains = const [],
+  List<String> networks = const [],
+  AppRoutes apps = const AppRoutes(AppMode.all, []),
   String? api,
   bool doh = false,
   String resolver = 'https',
@@ -142,6 +124,8 @@ J config(
             'outbound': 'direct',
           },
         if (lan) {'ip_is_private': true, 'outbound': 'direct'},
+        if (networks.isNotEmpty) {'ip_cidr': networks, 'outbound': 'direct'},
+        ...apps.desktopRules(),
       ],
     },
   };
@@ -185,6 +169,12 @@ class Engine {
     final password = android ? token() : null;
     final x = state['xray'] == true && p['out']['type'] != 'ssh';
     final mode = android ? 'local' : state['mode'] as String;
+    final apps = AppRoutes.fromState(
+      state,
+      android: android,
+      windows: Platform.isWindows,
+    );
+    if (!android && x && apps.enabled) bad();
     final port = android ? 20000 + Random.secure().nextInt(25000) : 2080;
     localPort = port;
     localPassword = password;
@@ -225,11 +215,13 @@ class Engine {
               port,
               password,
               domains: directDomains(state['domains'] ?? ''),
+              networks: directNetworks(state['networks'] ?? ''),
               lan: state['lan'] == true,
               iran: state['iran'] == true,
             )
           : config(
               primary,
+              apps: android ? const AppRoutes(AppMode.all, []) : apps,
               pool: pool,
               via: hop,
               mode: mode,
@@ -239,6 +231,7 @@ class Engine {
               lan: state['lan'] == true,
               iran: state['iran'] == true,
               domains: directDomains(state['domains'] ?? ''),
+              networks: directNetworks(state['networks'] ?? ''),
               doh: state['doh'] == true,
               resolver: state['resolver'] ?? 'https',
             ),
@@ -249,8 +242,8 @@ class Engine {
         'port': port,
         'password': password,
         'xray': x,
-        'exclude': appList(state['exclude'] ?? '', state['allow'] == true),
-        'allow': state['allow'] == true,
+        'exclude': apps.names.join(','),
+        'allow': apps.only,
       });
     } else {
       if (x && (mode != 'local' || ['doh'].any((k) => state[k] == true))) bad();
@@ -341,6 +334,7 @@ J xconfig(
   int port,
   String? password, {
   List<String> domains = const [],
+  List<String> networks = const [],
   bool lan = false,
   bool iran = false,
 }) {
@@ -362,9 +356,11 @@ J xconfig(
   final uuid = type == 'vmess' || type == 'vless';
   return {
     'log': {'loglevel': 'warning'},
-    if (lan || iran || domains.isNotEmpty)
+    if (lan || iran || domains.isNotEmpty || networks.isNotEmpty)
       'routing': {
         'rules': [
+          if (networks.isNotEmpty)
+            {'type': 'field', 'ip': networks, 'outboundTag': 'direct'},
           if (lan)
             {
               'type': 'field',
@@ -373,6 +369,10 @@ J xconfig(
                 '172.16.0.0/12',
                 '192.168.0.0/16',
                 'fc00::/7',
+                '169.254.0.0/16',
+                'fe80::/10',
+                '127.0.0.0/8',
+                '::1/128',
               ],
               'outboundTag': 'direct',
             },
@@ -393,6 +393,12 @@ J xconfig(
         'listen': '127.0.0.1',
         'port': port,
         'protocol': 'socks',
+        if (iran || domains.isNotEmpty)
+          'sniffing': {
+            'enabled': true,
+            'destOverride': ['http', 'tls', 'quic'],
+            'routeOnly': true,
+          },
         'settings': {
           'udp': true,
           'auth': password == null ? 'noauth' : 'password',
@@ -552,22 +558,6 @@ Future<bool> socksReady(int port) async {
   } finally {
     socket?.destroy();
   }
-}
-
-String appList(String raw, bool only) {
-  final apps = raw
-      .split(',')
-      .map((a) => a.trim())
-      .where((a) => a.isNotEmpty && a != 'org.iranproxy.iranproxy')
-      .toSet();
-  if ((only && apps.isEmpty) ||
-      apps.any(
-        (a) => !RegExp(
-          r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
-        ).hasMatch(a),
-      ))
-    bad();
-  return apps.join(',');
 }
 
 void recordProbes(J p, List<int> samples) {

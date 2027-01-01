@@ -22,6 +22,30 @@ class MainActivity: FlutterFragmentActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger,"org.iranproxy/tunnel").setMethodCallHandler { call, result ->
             when(call.method){
+                "apps", "checkApps" -> {
+                    // Query only launchable apps when the user opens the picker.
+                    val packages=call.argument<List<String>>("packages").orEmpty()
+                    Thread {
+                        try {
+                            val pm=applicationContext.packageManager
+                            if(call.method=="checkApps"){
+                                val ok=packages.all { it!=packageName && pm.getApplicationInfo(it,0).enabled }
+                                runOnUiThread { result.success(ok) }
+                            } else {
+                                val launch=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                                val apps=pm.queryIntentActivities(launch,0)
+                                    .filter { it.activityInfo.packageName!=packageName }
+                                    .distinctBy { it.activityInfo.packageName }
+                                    .map { mapOf("id" to it.activityInfo.packageName,
+                                        "name" to it.loadLabel(pm).toString().take(100)) }
+                                    .sortedBy { it["name"]?.lowercase() }
+                                runOnUiThread { result.success(apps) }
+                            }
+                        } catch(e:Exception) {
+                            runOnUiThread { result.error("packages","Application unavailable",null) }
+                        }
+                    }.start()
+                }
                 "vpnSettings" -> {
                     try { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)); result.success(null) }
                     catch(e:Exception){ result.error("settings","Unavailable",null) }

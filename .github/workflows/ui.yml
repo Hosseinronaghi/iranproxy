@@ -33,7 +33,7 @@ jobs:
           source boot.sh
           python -u tool/vpn_fixture.py &
           fixture=$!
-          trap 'device logcat -d -b crash | tail -65; device logcat -d | grep -Ei 'flutter|iranproxy|arm64|libndk|nativebridge' | tail -46; kill "$fixture" "$emu" || true' EXIT
+          trap 'device logcat -d -b crash | tail -65; device logcat -d | grep -Ei "flutter|iranproxy|arm64|libndk|nativebridge" | tail -46; kill "$fixture" "$emu" || true' EXIT
           source tool/probe.sh
           sleep 10
           device shell wm size 1080x2280

@@ -1,0 +1,32 @@
+name: Publish IranProxy 1.3.4 Android build 21
+on:
+  push:
+    branches: [release/v1.3.4-build21]
+    paths: ['.github/workflows/release-134.yml', '.github/release-134/**']
+concurrency: iranproxy-v134-release
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'Hosseinronaghi/iranproxy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate tagged source, build provenance and both Android editions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release-134/release.py verify
+      - name: Prepare source archives and SHA-256 checksums
+        run: python3 .github/release-134/release.py sources
+      - name: Publish only after comparing every uploaded file with the verified bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release-134/release.py publish

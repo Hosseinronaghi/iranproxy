@@ -7,6 +7,7 @@ import 'vault.dart';
 class Ovpn {
   final _client = OpenVPN();
   bool attached = false;
+  int _generation = 0;
   Future<void> initialize() async {
     if (!_client.initialized)
       await _client.initialize(
@@ -23,6 +24,7 @@ class Ovpn {
     String? password,
     String? key,
   ) async {
+    _generation++;
     await initialize();
     try {
       if (!await _client.connect(
@@ -55,19 +57,33 @@ class Ovpn {
   }
 
   Future<void> stop() async {
+    _generation++;
     await _client.disconnect();
-    attached = false;
+    for (int i = 0; i < 15; i++) {
+      final stage = await _client.stage();
+      if (stage.isDisconnected ||
+          stage == VPNStage.denied ||
+          stage == VPNStage.error) {
+        attached = false;
+        return;
+      }
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
+    throw StateError('OpenVPN stop not confirmed');
   }
 
   Future<(int, int)?> sample() async {
+    final version = _generation;
     if (!_client.initialized) await initialize();
     final stage = await _client.stage();
+    if (version != _generation) return null;
     if (stage.isDisconnected) {
       attached = false;
       return null;
     }
     if (!stage.isConnected && !attached) return null;
     final status = await _client.status();
+    if (version != _generation) return null;
     attached = true;
     return (
       int.tryParse(status.byteOut ?? '0') ?? 0,

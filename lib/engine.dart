@@ -289,7 +289,9 @@ class Engine {
       if (ovpn.attached) {
         await ovpn.stop();
       } else {
-        await channel.invokeMethod('stop');
+        await channel
+            .invokeMethod<void>('stop')
+            .timeout(const Duration(seconds: 12));
       }
     }
     final proc = process;
@@ -299,11 +301,14 @@ class Engine {
         const Duration(seconds: 4),
         onTimeout: () {
           proc.kill(ProcessSignal.sigkill);
-          return -1;
+          return proc.exitCode.timeout(const Duration(seconds: 3));
         },
       );
     }
     process = null;
+    localPort = null;
+    localPassword = null;
+    secret = null;
     active = null;
     since = null;
   }

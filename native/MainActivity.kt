@@ -29,7 +29,7 @@ class MainActivity: FlutterFragmentActivity() {
                 "start" -> {
                     if((call.argument<String>("json")?.toByteArray()?.size ?: 0)>450000){ result.error("size","Too large",null);return@setMethodCallHandler }
 
-                    if(pending!=null || Tunnel.running){ result.error("busy","Busy",null);return@setMethodCallHandler }
+                    if(pending!=null || Tunnel.running || Tunnel.stopping || Tunnel.reply!=null){ result.error("busy","Busy",null);return@setMethodCallHandler }
                     val intent=Intent(this,Tunnel::class.java)
                     for(key in listOf("json","password","exclude")) intent.putExtra(key,call.argument<String>(key))
                     intent.putExtra("port",call.argument<Int>("port")!!)
@@ -39,7 +39,11 @@ class MainActivity: FlutterFragmentActivity() {
                     val request=VpnService.prepare(this)
                     if(request!=null)startActivityForResult(request,401) else launch(true)
                 }
-                "stop" -> {stopService(Intent(this,Tunnel::class.java));result.success(null)}
+                "stop" -> {
+                    pending?.second?.error("cancelled","Cancelled",null)
+                    pending=null
+                    Tunnel.requestStop(this,result)
+                }
                 "stats" -> result.success(if(Tunnel.running)TProxyService.TProxyGetStats().toList() else null)
                 else -> result.notImplemented()
             }
@@ -61,12 +65,30 @@ class MainActivity: FlutterFragmentActivity() {
 class Tunnel:VpnService(){
     companion object{
         @Volatile var running=false
+        @Volatile var stopping=false
+        private val stopWaiters=mutableListOf<MethodChannel.Result>()
+        fun requestStop(context:android.content.Context,result:MethodChannel.Result){
+            if(stopping){stopWaiters.add(result);return}
+            stopping=true
+            running=false
+            stopWaiters.add(result)
+            if(!context.stopService(Intent(context,Tunnel::class.java)))finishStop(true)
+        }
+        fun finishStop(ok:Boolean){
+            running=false
+            stopping=false
+            val callbacks=stopWaiters.toList()
+            stopWaiters.clear()
+            for(cb in callbacks){
+                if(ok)cb.success(null) else cb.error("stop","Stop failed",null)
+            }
+        }
         var reply:MethodChannel.Result?=null
         fun complete(ok:Boolean){
             Handler(Looper.getMainLooper()).post{
                 val r=reply
                 reply=null
-                if(ok)r?.success(null) else r?.error("failed","VPN failed",null)
+                if(ok && !stopping && running)r?.success(null) else r?.error("failed","VPN failed",null)
             }
         }
     }
@@ -88,7 +110,7 @@ class Tunnel:VpnService(){
     private var started=false
     @Volatile private var closing=false
     override fun onStartCommand(i:Intent?,flags:Int,id:Int):Int{
-        if(i==null||i.action=="stop"||!i.hasExtra("json")){stopSelf();return START_NOT_STICKY}
+        if(stopping||i==null||i.action=="stop"||!i.hasExtra("json")){stopping=true;running=false;closing=true;stopSelf();return START_NOT_STICKY}
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("vpn","IranProxy",NotificationManager.IMPORTANCE_LOW))
         val stop=PendingIntent.getService(this,1,Intent(this,Tunnel::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
@@ -113,7 +135,7 @@ class Tunnel:VpnService(){
                         check(it.getInputStream().read()==5 && it.getInputStream().read()==2)};ready=true;break}
                     catch(e:java.io.IOException){Thread.sleep(100)}
                 }
-                check(ready&&proc.isAlive&&!closing)
+                check(ready&&proc.isAlive&&!closing&&!stopping)
                 val builder=Builder().setSession("IranProxy").setMtu(1400)
                     .addAddress("10.71.0.1",30).addAddress("fd00:71::1",126)
                     .addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("1.1.1.1")
@@ -134,8 +156,9 @@ class Tunnel:VpnService(){
                 file.writeText("tunnel:\n  mtu: 1400\nsocks5:\n  address: 127.0.0.1\n  port: $port\n  udp: 'udp'\n  username: 'iran'\n  password: '$password'\n")
                 started=TProxyService.TProxyStartService(file.path,fd.fd)
                 Thread.sleep(350)
-                check(started&&TProxyService.TProxyIsRunning()&&proc.isAlive&&!closing)
+                check(started&&TProxyService.TProxyIsRunning()&&proc.isAlive&&!closing&&!stopping)
                 getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(monitor)
+                check(!closing&&!stopping)
                 running=true
                 complete(true)
                 worker.scheduleWithFixedDelay({
@@ -145,16 +168,28 @@ class Tunnel:VpnService(){
         }
         return START_NOT_STICKY
     }
-    override fun onRevoke(){closing=true;stopSelf()}
+    override fun onRevoke(){closing=true;stopping=true;running=false;stopSelf()}
     override fun onDestroy(){
         closing=true
+        stopping=true
+        running=false
+        complete(false)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(monitor) }
         worker.execute{
-            if(started)TProxyService.TProxyStopService()
-            device?.close()
-            core?.destroyForcibly()
-            File(cacheDir,"tunnel.yml").delete()
-            running=false
+            var ok=true
+            if(started)runCatching { TProxyService.TProxyStopService() }.onFailure { ok=false }
+            runCatching { device?.close() }.onFailure { ok=false }
+            runCatching {
+                core?.let { p ->
+                    p.destroy()
+                    if(!p.waitFor(1,java.util.concurrent.TimeUnit.SECONDS)){
+                        p.destroyForcibly()
+                        if(!p.waitFor(2,java.util.concurrent.TimeUnit.SECONDS))ok=false
+                    }
+                }
+            }.onFailure { ok=false }
+            runCatching { File(cacheDir,"tunnel.yml").delete() }
+            Handler(Looper.getMainLooper()).post { finishStop(ok) }
         }
         worker.shutdown()
         super.onDestroy()

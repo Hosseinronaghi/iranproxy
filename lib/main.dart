@@ -1,3 +1,4 @@
+import 'session.dart';
 import 'sn.dart';
 import 'ssh.dart';
 import 'dashboard.dart';
@@ -79,6 +80,9 @@ class _AppState extends State<App> {
   final nav = GlobalKey<NavigatorState>();
   final notices = GlobalKey<ScaffoldMessengerState>();
   final engine = Engine();
+  final session = Session();
+  bool stopping = false;
+  DateTime? stoppedAt;
   final usage = Usage();
   final issues = <String>[];
   bool locked = false, checking = false;
@@ -140,6 +144,7 @@ class _AppState extends State<App> {
       onHide: guard,
       onExitRequested: () async {
         try {
+          session.stop();
           await engine.stop();
           await widget.vault.save(s);
           return AppExitResponse.exit;
@@ -217,6 +222,7 @@ class _AppState extends State<App> {
         return;
       }
     }
+    if (session.stopped) return;
     if (!online && !Platform.isAndroid) {
       if (engine.since != null) {
         engine.since = null;
@@ -224,11 +230,18 @@ class _AppState extends State<App> {
       }
       return;
     }
+    final epoch = session.generation;
     polling = true;
     try {
       final data = await engine.traffic().timeout(const Duration(seconds: 3));
-      if (!mounted || busy) return;
+      if (!mounted ||
+          busy ||
+          !session.accept(epoch, android: Platform.isAndroid, active: online))
+        return;
       if (data == null && Platform.isAndroid) {
+        session.stop();
+        up = down = rate = 0;
+        usage.reset();
         engine.closeBridges();
         engine.active = null;
         engine.since = null;
@@ -248,7 +261,7 @@ class _AppState extends State<App> {
       }
       if (mounted) setState(() {});
     } catch (_) {
-      rate = 0;
+      if (session.current(epoch)) rate = 0;
     } finally {
       polling = false;
     }
@@ -541,10 +554,30 @@ class _AppState extends State<App> {
 
   Future<void> connect() async {
     if (online) {
-      await engine.stop();
-      up = down = rate = 0;
+      session.stop();
+      setState(() => stopping = true);
+      try {
+        await engine.stop();
+        up = down = rate = 0;
+        usage.reset();
+        stoppedAt = DateTime.now();
+      } catch (_) {
+        if (online) session.connected();
+        notice(
+          t(
+            'توقف تأیید نشد. وضعیت VPN را در سیستم بررسی کنید.',
+            'Stop not confirmed. Check your system VPN.',
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => stopping = false);
+      }
       return;
     }
+    if (stoppedAt != null &&
+        DateTime.now().difference(stoppedAt!) <
+            const Duration(milliseconds: 500))
+      return;
     if (selected == null) {
       page = 1;
       return;
@@ -600,6 +633,7 @@ class _AppState extends State<App> {
       }
       await engine.start(selected!, s);
     }
+    session.connected();
     usage.track(s, engine.active!, DateTime.now(), 0);
   }
 
@@ -847,7 +881,9 @@ class _AppState extends State<App> {
         .toString()
         .split('.')
         .first;
-    final status = online
+    final status = stopping
+        ? t('در حال قطع…', 'Disconnecting…')
+        : online
         ? t('متصل', 'Connected')
         : external
         ? 'OpenVPN Connect'
@@ -917,9 +953,13 @@ class _AppState extends State<App> {
                     shape: const CircleBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => act(
-                        p == null && !online ? () => import('manual') : connect,
-                      ),
+                      onTap: busy
+                          ? null
+                          : () => act(
+                              p == null && !online
+                                  ? () => import('manual')
+                                  : connect,
+                            ),
                       child: SizedBox.square(
                         dimension: 114,
                         child: Icon(

@@ -1,3 +1,4 @@
+import 'monitor.dart';
 import 'smart.dart';
 import 'session.dart';
 import 'sn.dart';
@@ -96,6 +97,9 @@ class _AppState extends State<App> {
   final session = Session();
   String currentNetwork = 'other';
   (String, int)? dnsResult;
+  SmartMonitor? monitor;
+  String? get smartName =>
+      online && monitor != null ? monitor!.rows[monitor!.index]['name'] : null;
   J? runningPlan;
   J get plan => online && runningPlan != null ? runningPlan! : s;
   J? get activeRow =>
@@ -312,6 +316,7 @@ class _AppState extends State<App> {
       return;
     }
     final epoch = session.generation;
+    if (online && monitor != null) unawaited(monitor!.run(DateTime.now()));
     polling = true;
     try {
       final data = await engine.traffic().timeout(const Duration(seconds: 3));
@@ -684,9 +689,27 @@ class _AppState extends State<App> {
     }
     up = down = rate = 0;
     usage.reset();
+    monitor = null;
     final cfg = await connectionPlan();
     final target = list.firstWhere((p) => p['id'] == cfg['selected']) as J;
     final ov = target['out']['type'] == 'openvpn';
+    if (cfg['smart'] == true) {
+      final stars = list.where((p) => p['star'] == true);
+      if (ov ||
+          stars.length < 2 ||
+          stars.length > 20 ||
+          stars.any(
+            (p) => ['wireguard', 'openvpn'].contains(p['out']['type']),
+          )) {
+        notice(
+          t(
+            'برای اتصال هوشمند، ۲ تا ۲۰ سرور سازگار را ستاره‌دار کنید و پروفایل OpenVPN را از انتخاب خارج کنید. WireGuard و OpenVPN در این گروه پشتیبانی نمی‌شوند.',
+            'Star 2–20 compatible servers and select a non-OpenVPN profile. WireGuard and OpenVPN cannot join a smart group.',
+          ),
+        );
+        return;
+      }
+    }
     if (!ov &&
         cfg['via'] != null &&
         (!list.any((v) => v['id'] == cfg['via']) ||
@@ -799,6 +822,24 @@ class _AppState extends State<App> {
     }
     runningPlan = cfg;
     session.connected();
+    if (cfg['smart'] == true) {
+      final epoch = session.generation;
+      final secret = engine.secret;
+      bool current() =>
+          mounted &&
+          online &&
+          session.current(epoch) &&
+          secret != null &&
+          engine.secret == secret;
+      monitor = SmartMonitor(
+        list.where((p) => p['star'] == true).cast<J>().toList(),
+        cfg['failover'] == true,
+        current,
+        (node, url) => tunnelDelay(engine, url, node: node),
+        (node) => switchNode(engine, node, current),
+      );
+      unawaited(monitor!.run(DateTime.now()));
+    }
     usage.track(s, engine.active!, DateTime.now(), 0);
   }
 
@@ -1007,6 +1048,10 @@ class _AppState extends State<App> {
         .first;
     final status = stopping
         ? t('در حال قطع…', 'Disconnecting…')
+        : online && monitor != null && monitor!.ms == null
+        ? (monitor!.running
+              ? t('در حال بررسی مسیر', 'Testing routes')
+              : t('مسیر تأیید نشد', 'Route unverified'))
         : online
         ? t('متصل', 'Connected')
         : external
@@ -1135,7 +1180,7 @@ class _AppState extends State<App> {
         ),
         title: Text(
           auto
-              ? t('انتخاب خودکار', 'Automatic')
+              ? smartName ?? t('انتخاب خودکار', 'Automatic')
               : p?['name'] ?? t('انتخاب سرور', 'Choose a server'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -1143,7 +1188,9 @@ class _AppState extends State<App> {
         ),
         subtitle: Text(
           auto
-              ? 'URL Test'
+              ? plan['smart'] == true
+                    ? 'Smart Connect'
+                    : 'URL Test'
               : p == null
               ? t('لینک، فایل یا QR', 'Link, file or QR')
               : '${p['out']['type'].toUpperCase()}${(p['ms'] ?? 0) > 0 ? '   ·   ${number(p['ms'])} ms' : ''}',
@@ -1400,6 +1447,8 @@ class _AppState extends State<App> {
       return;
     }
     s['pool'] = false;
+    s['smart'] = false;
+    s['failover'] = false;
     s['selected'] = v['id'];
     page = 0;
   });
@@ -1466,6 +1515,8 @@ class _AppState extends State<App> {
         return;
       }
       s['pool'] = false;
+      s['smart'] = false;
+      s['failover'] = false;
       s['selected'] = ok.first['id'];
       page = 0;
     } finally {
@@ -2194,7 +2245,7 @@ class _AppState extends State<App> {
   Widget toggle(String key, String f, String e, {bool disable = false}) =>
       SwitchListTile(
         title: Text(t(f, e)),
-        value: s[key] == true,
+        value: s[key] == true && !(key == 'pool' && s['smart'] == true),
         onChanged: online || disable
             ? null
             : (v) => act(() {
@@ -2331,7 +2382,13 @@ class _AppState extends State<App> {
                           s['mode'] = 'local';
 
                           s.remove('via');
-                          for (final k in ['doh', 'smartDns', 'pool']) {
+                          for (final k in [
+                            'doh',
+                            'smartDns',
+                            'pool',
+                            'smart',
+                            'failover',
+                          ]) {
                             s[k] = false;
                           }
                         }
@@ -2408,6 +2465,8 @@ class _AppState extends State<App> {
                         } else {
                           s['via'] = choice;
                           s['pool'] = false;
+                          s['smart'] = false;
+                          s['failover'] = false;
                         }
                       }),
               ),
@@ -2415,7 +2474,7 @@ class _AppState extends State<App> {
               'pool',
               'انتخاب خودکار بین ۲ تا ۲۰ ستاره‌دار با تست Google هر ۳ دقیقه',
               'Auto-select from 2–20 favorites via gstatic.com every 3 minutes',
-              disable: x,
+              disable: x || s['smart'] == true,
             ),
             ListTile(
               leading: const Icon(Icons.call_split_rounded),

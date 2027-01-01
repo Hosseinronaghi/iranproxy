@@ -47,6 +47,43 @@ extension SmartSettings on _AppState {
   Widget smartSettings(
     bool x,
   ) => settingGroup(Icons.auto_awesome_rounded, t('اتصال هوشمند', 'Smart connection'), [
+    SwitchListTile(
+      title: const Text('Smart Connect'),
+      subtitle: Text(
+        t(
+          '۲ تا ۲۰ ستاره‌دار بر اساس تأخیر، نوسان و موفقیت اتصال HTTPS به Google و Cloudflare. جایگزین انتخاب دوره‌ای و سرور واسط می‌شود.',
+          'Rank 2–20 favorites by HTTPS success, latency and jitter via Google and Cloudflare. Replaces URL Test and first hop.',
+        ),
+      ),
+      value: s['smart'] == true,
+      onChanged: online || x
+          ? null
+          : (v) => act(() {
+              s['smart'] = v;
+              s['pool'] = v;
+              if (v) {
+                s.remove('via');
+              } else {
+                s['failover'] = false;
+              }
+            }),
+    ),
+    if (s['smart'] == true)
+      SwitchListTile(
+        title: const Text('Smart Failover'),
+        subtitle: Text(
+          t(
+            'هر ۴۵ ثانیه، تغییر مسیر پس از دو بار شکست هر دو آزمون. قطع دستی همیشه اولویت دارد.',
+            'Check every 45 seconds. Switch after both targets fail twice. Manual stop takes priority.',
+          ),
+        ),
+        value: s['failover'] == true,
+        onChanged: online
+            ? null
+            : (v) => act(() {
+                s['failover'] = v;
+              }),
+      ),
     ExpansionTile(
       leading: const Icon(Icons.wifi_rounded),
       title: Text(t('پروفایل شبکه', 'Network profiles')),

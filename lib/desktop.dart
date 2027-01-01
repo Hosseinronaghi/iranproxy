@@ -327,7 +327,7 @@ extension _WindowsPage on _AppState {
     final wide = width >= 800;
     final empty = row == null;
     final name = auto
-        ? t('انتخاب خودکار', 'Automatic selection')
+        ? smartName ?? t('انتخاب خودکار', 'Automatic selection')
         : row?['name'] ??
               t('اولین سرور را اضافه کنید', 'Add your first server');
     final items = <J>[

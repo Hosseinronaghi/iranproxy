@@ -17,6 +17,7 @@ String token() => List.generate(
 J config(
   J out, {
   List<J> pool = const [],
+  bool smart = false,
   J? via,
   String mode = 'local',
   int port = 2080,
@@ -84,12 +85,14 @@ J config(
         {...out, 'tag': 'proxy', if (via != null) 'detour': 'upstream'}
       else if (pool.isNotEmpty) ...[
         {
-          'type': 'urltest',
+          'type': smart ? 'selector' : 'urltest',
+          if (smart) 'interrupt_exist_connections': true,
+          if (smart) 'default': 'node-0',
           'tag': 'proxy',
           'outbounds': [for (int i = 0; i < pool.length; i++) 'node-$i'],
-          'url': 'https://www.gstatic.com/generate_204',
-          'interval': '3m',
-          'tolerance': 50,
+          if (!smart) 'url': 'https://www.gstatic.com/generate_204',
+          if (!smart) 'interval': '3m',
+          if (!smart) 'tolerance': 50,
         },
         for (int i = 0; i < pool.length; i++) {...pool[i], 'tag': 'node-$i'},
       ],
@@ -279,6 +282,7 @@ class Engine {
               primary,
               apps: android ? const AppRoutes(AppMode.all, []) : apps,
               pool: pool,
+              smart: state['smart'] == true,
               via: hop,
               mode: system ? 'local' : mode,
               port: port,
@@ -706,29 +710,60 @@ Future<int> downloadTest(Engine engine, Uri target) async {
   }
 }
 
-Future<int> tunnelDelay(Engine engine, Uri url) async {
+Future<int> tunnelDelay(Engine engine, Uri url, {int? node}) async {
+  final secret = engine.secret;
   if (engine.active == null ||
       engine.secret == null ||
       url.scheme != 'https' ||
       url.host.isEmpty ||
       url.userInfo.isNotEmpty)
     bad();
-  final api = Uri.http('127.0.0.1:2091', '/proxies/proxy/delay', {
-    'url': url.toString(),
-    'timeout': '8000',
-  });
+  final api = Uri.http(
+    '127.0.0.1:2091',
+    '/proxies/${node == null ? 'proxy' : 'node-$node'}/delay',
+    {'url': url.toString(), 'timeout': '8000'},
+  );
   final client = HttpClient()..findProxy = (_) => 'DIRECT';
   try {
     return await (() async {
       final request = await client.getUrl(api);
       request.followRedirects = false;
-      request.headers.set('Authorization', 'Bearer ${engine.secret}');
+      request.headers.set('Authorization', 'Bearer $secret');
       final response = await request.close();
       if (response.statusCode != 200) throw StateError('Tunnel test failed');
       final result = jsonDecode(await response.transform(utf8.decoder).join());
       if (result['delay'] is! int || result['delay'] < 0) bad();
       return result['delay'] as int;
     })().timeout(const Duration(seconds: 10));
+  } finally {
+    client.close(force: true);
+  }
+}
+
+Future<void> switchNode(
+  Engine engine,
+  int node,
+  bool Function() current,
+) async {
+  final secret = engine.secret;
+  if (secret == null || !current()) return;
+  final client = HttpClient()..findProxy = (_) => 'DIRECT';
+  try {
+    await (() async {
+      final req = await client.putUrl(
+        Uri.http('127.0.0.1:2091', '/proxies/proxy'),
+      );
+      if (engine.secret != secret || !current()) {
+        req.abort();
+        return;
+      }
+      req.followRedirects = false;
+      req.headers.set('Authorization', 'Bearer $secret');
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode({'name': 'node-$node'}));
+      final result = await req.close();
+      if (result.statusCode != 204) throw StateError('Selector failed');
+    })().timeout(const Duration(seconds: 4));
   } finally {
     client.close(force: true);
   }

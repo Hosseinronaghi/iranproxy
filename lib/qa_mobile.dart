@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'engine.dart';
 import 'profiles.dart';
@@ -9,6 +10,12 @@ void main() async {
   runApp(const MaterialApp(home: Text('Disposable loopback test')));
   try {
     final engine = Engine();
+    if (File('/data/data/org.iranproxy.iranproxy/use-http').existsSync()) {
+      final proxy=profile({'type':'http','server':'127.0.0.1','server_port':31488},'http','test');
+      await engine.start(proxy,{'profiles':[proxy],'mode':'local'});
+      print('QA: VPN started HTTP');
+      return;
+    }
     final target = link('ssh://app-test:fixture%20%40%20test@127.0.0.1:31485');
     final via = link('ssh://app-test:fixture%20%40%20test@127.0.0.1:31487');
     final pins = <String, dynamic>{};

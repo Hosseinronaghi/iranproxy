@@ -36,8 +36,18 @@ jobs:
           cp "$src/libs/x86_64/libhev-socks5-tunnel.so" "$dest/"
           flutter build apk --debug --target-platform android-x64 -t lib/qa_mobile.dart
           python -m pip install asyncssh==2.22.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Disposable-x64-lab
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 1
       - name: Route a TCP stream through Android TUN and verify Android DNS
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_EMULATOR_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_AVD_HOME: ${{ runner.temp }}/iranproxy-android/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           set -euo pipefail
           sed '/^sdktools=/,$d' tool/android_upgrade.sh > boot.sh
           source boot.sh
@@ -49,6 +59,15 @@ jobs:
           device install build/app/outputs/flutter-apk/app-debug.apk
           device shell input keyevent 82
           device shell appops set "$pkg" ACTIVATE_VPN allow
+          device reverse tcp:31488 tcp:31488
+          for kind in ssh http; do
+          echo "Testing $kind"
+          device logcat -c
+          if [ "$kind" = http ]; then
+            device shell am force-stop "$pkg"
+            device shell run-as "$pkg" touch use-http
+            sleep 2
+          fi
           device shell am start -n "$pkg/.MainActivity"
           for i in {1..70}; do
             device logcat -d -s flutter > mobile.log
@@ -56,6 +75,7 @@ jobs:
             if grep -q 'QA: VPN started' mobile.log; then break; fi
             sleep 1
           done
+          device logcat -d -s AndroidRuntime ActivityManager | tail -20
           cat mobile.log
           grep 'QA: VPN started' mobile.log
           sleep 3
@@ -71,3 +91,4 @@ jobs:
           device logcat -d -s flutter |tail -28
           for i in {1..3}; do grep 'iranproxy-vpn-verified' result-$i; done
           grep '198[.]19[.]' dnscheck
+          done

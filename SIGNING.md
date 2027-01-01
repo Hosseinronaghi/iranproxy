@@ -22,7 +22,7 @@ Only IranProxy outputs from [public GitHub Actions builds](https://github.com/Ho
 
 For a release marked signed, extract portable archives first. Check Properties → Digital Signatures on the launcher or installer. In PowerShell, run `Get-AuthenticodeSignature .\iranproxy.exe | Format-List Status,SignerCertificate` with the actual file name. Require Valid and the expected SignPath Foundation signer. Check final file hashes against the corresponding release. If verification fails, stop and [report the file and release](https://github.com/Hosseinronaghi/iranproxy/issues) without private data.
 
-[Privacy policy](https://hosseinronaghi.github.io/iranproxy/policies.html#privacy-fa) · [License](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE) · [Foundation rules](https://signpath.org/terms)
+[Privacy policy](https://hosseinronaghi.github.io/iranproxy/en/policies.html#privacy) · [License](https://github.com/Hosseinronaghi/iranproxy/blob/main/LICENSE) · [Foundation rules](https://signpath.org/terms)
 
 ## سیاست امضای نرم‌افزار
 

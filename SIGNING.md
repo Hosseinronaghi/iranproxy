@@ -1,10 +1,10 @@
 # Code signing policy
 
-IranProxy · Windows x64 · 2027-01-01
+IranProxy · Windows x64 · 2027-01-02
 
 ## Current status
 
-The IranProxy executables and installers in [v1.3.2 build 19](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.2) are unsigned. The project is seeking free signing through SignPath Foundation. Approval and production signing are pending. SHA-256 checksums help compare files but do not authenticate the publisher.
+The IranProxy executables and installers in [v1.3.3 build 20](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.3) are unsigned. The project is seeking free signing through SignPath Foundation. Approval and production signing are pending. SHA-256 checksums help compare files but do not authenticate the publisher.
 
 The following credit applies only to future releases explicitly verified as signed under this program.
 
@@ -26,7 +26,7 @@ For a release marked signed, extract portable archives first. Check Properties �
 
 ## سیاست امضای نرم‌افزار
 
-فایل‌های اجرایی ایران‌پروکسی و نصب‌کننده‌های ویندوز نسخهٔ ۱٫۳٫۲ بیلد ۱۹ امضای رسمی ندارند. استفاده از خدمات بنیاد به پذیرش پروژه و تأیید جداگانهٔ هر درخواست امضا وابسته است. مسئول کد، بازبینی تغییرات و تأیید دستی انتشار، حساب Hosseinronaghi است.
+فایل‌های اجرایی ایران‌پروکسی و نصب‌کننده‌های ویندوز نسخهٔ ۱٫۳٫۳ بیلد ۲۰ امضای رسمی ندارند. استفاده از خدمات بنیاد به پذیرش پروژه و تأیید جداگانهٔ هر درخواست امضا وابسته است. مسئول کد، بازبینی تغییرات و تأیید دستی انتشار، حساب Hosseinronaghi است.
 
 برنامه این است که فایل اجرایی برنامه برای نسخه‌های سبک و کامل پیش از بسته‌بندی و هر دو نصب‌کننده پس از ساخت امضا شوند. در نسخهٔ پرتابل، امضای فایل اجرایی داخل ZIP را پس از استخراج بررسی کنید. فایل‌های اجرایی و کتابخانه‌های دیگر پروژه‌ها با امضای ایران‌پروکسی امضا نمی‌شوند.
 

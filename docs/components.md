@@ -1,6 +1,6 @@
-# IranProxy 1.3.2 · Build 19
+# IranProxy 1.3.3 · Build 20
 
-[Application source and build scripts](https://github.com/Hosseinronaghi/iranproxy/archive/refs/tags/v1.3.2.zip) · [Component archives and notices](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Components.zip) · [Checksums](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/SHA256SUMS.txt)
+[Application source and build scripts](https://github.com/Hosseinronaghi/iranproxy/archive/refs/tags/v1.3.3.zip) · [Component archives and notices](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Components.zip) · [Checksums](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/SHA256SUMS.txt)
 
 The component ZIP is for developers. The application downloads already include their runtime components. The paths in this guide are relative to the application source. Retain the upstream copyright notices and license terms.
 

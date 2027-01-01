@@ -2,23 +2,23 @@
 
 نسخه‌های ویندوز این انتشار امضای رسمی ندارند. استفاده از خدمات SignPath Foundation منوط به پذیرش پروژه و تأیید امضاست.
 
-# ایران‌پروکسی همراه ویندوز، نسخهٔ ۱٫۳٫۲
+# ایران‌پروکسی همراه ویندوز، نسخهٔ ۱٫۳٫۳
 
 هر دو بستهٔ Portable برای ویندوز x64 اطلاعات را کنار برنامه، در پوشهٔ `UserData` ذخیره می‌کنند. تنظیمات، سرورها، رمزهای اتصال، اشتراک‌ها و نشانی‌های جایگزین، عضویت در گروه‌ها، ستاره‌ها، کلیدهای مورد اعتماد SSH، مسیرهای مستقیم، پروفایل‌های شبکه و تاریخچهٔ مصرف در یک پایگاه دادهٔ رمزگذاری‌شده می‌مانند.
 
-## [دریافت بیلد ۱۹ از گیت‌هاب](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.2)
+## [دریافت بیلد ۲۰ از گیت‌هاب](https://github.com/Hosseinronaghi/iranproxy/releases/tag/v1.3.3)
 
 | سیستم‌عامل | سبک | کامل |
 | --- | --- | --- |
-| ویندوز x64 پرتابل | [Lite ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Windows-x64-Portable-Lite.zip) | [Full ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Windows-x64-Portable-Full.zip) |
-| ویندوز x64 نصبی | [Lite EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Windows-x64-Setup-Lite.exe) | [Full EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Windows-x64-Setup-Full.exe) |
-| اندروید arm64 | [Lite APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Lite.apk) | [Full APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-Full.apk) |
-| مک Apple Silicon | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-macOS-arm64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-macOS-arm64-Full.dmg) |
-| مک Intel | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-macOS-x86_64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/IranProxy-1.3.2-19-macOS-x86_64-Full.dmg) |
+| ویندوز x64 پرتابل | [Lite ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Windows-x64-Portable-Lite.zip) | [Full ZIP](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Windows-x64-Portable-Full.zip) |
+| ویندوز x64 نصبی | [Lite EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Windows-x64-Setup-Lite.exe) | [Full EXE](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Windows-x64-Setup-Full.exe) |
+| اندروید arm64 | [Lite APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Lite.apk) | [Full APK](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-Full.apk) |
+| مک Apple Silicon | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-macOS-arm64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-macOS-arm64-Full.dmg) |
+| مک Intel | [Lite DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-macOS-x86_64-Lite.dmg) | [Full DMG](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/IranProxy-1.3.3-20-macOS-x86_64-Full.dmg) |
 
 برای استفاده بدون نصب روی ویندوز، یکی از دو فایل ZIP پرتابل را دانلود و استخراج کنید. اگر از Xray یا XHTTP استفاده می‌کنید، نسخهٔ کامل را بگیرید. برای اندروید فقط یکی از دو فایل APK را نصب کنید.
 
-[سورس سازندهٔ بسته‌ها](https://github.com/Hosseinronaghi/iranproxy/commit/8331eb4c5781a5b66f0321cec668c8393f53d147) · [گزارش ساخت و آزمون‌ها](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53159155371) · [بررسی امضا و به‌روزرسانی اندروید](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53160616541)
+[سورس سازندهٔ بسته‌ها](https://github.com/Hosseinronaghi/iranproxy/commit/304bf8ef1b01f84da0346393705c1fe7920bcb8e) · [گزارش ساخت و آزمون‌ها](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53197908197) · [بررسی امضا و به‌روزرسانی اندروید](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53199346106)
 
 ## اولین اجرا و انتقال از نسخهٔ قبلی
 
@@ -42,9 +42,9 @@
 - روی رایانهٔ مقصد باید ویندوز x64 و کتابخانه‌های اجرای Visual C++ موجود باشند. تنظیمات پروکسی سیستم، دسترسی مدیر، نام برنامه‌های مسیریابی و مجوز VPN به رایانهٔ مقصد وابسته‌اند. وضعیت اتصال زنده منتقل نمی‌شود.
 - استفاده از OpenVPN در دسکتاپ نیاز به OpenVPN Connect دارد. برای تحویل پروفایل، یک فایل موقت در مسیر موقت سیستم نوشته می‌شود که پس از تحویل برای حذف زمان‌بندی می‌شود. برنامهٔ خارجی می‌تواند کپی خود را نگه دارد. فقط از رایانه‌های مورد اعتماد استفاده کنید.
 - رمز مخزن در کنار داده‌ها ذخیره نمی‌شود. برای حفاظت از داده‌ها از Argon2id و AES-256-GCM استفاده می‌شود. در صورت خطای رمز یا خرابی، برنامه نباید مخزن را جایگزین کند.
-- اندروید شناسهٔ `org.iranproxy.iranproxy` و گواهی ثابت بیلد ۱۷ را حفظ می‌کند. بیلد ۱۹ کد نسخهٔ ۲۰۱۹ دارد. فقط APK تأییدشدهٔ مرحلهٔ امضای آفلاین را نصب کنید. کلید و رمز امضا خارج از مخزن نگهداری می‌شوند.
-- روی شبیه‌ساز اندروید ۱۱، هر دو ویرایش از بیلد ۱۸ به بیلد ۱۹ بدون حذف برنامه ارتقا یافتند. زمان نصب اولیه ثابت ماند و کد نسخه از ۲۰۱۸ به ۲۰۱۹ رسید. نسخه‌های قدیمی‌تر با امضای متفاوت قابلیت ارتقای مستقیم به این بیلد را ندارند.
+- اندروید شناسهٔ `org.iranproxy.iranproxy` و گواهی ثابت بیلد ۱۷ را حفظ می‌کند. بیلد ۲۰ کد نسخهٔ ۲۰۲۰ دارد. فقط APK تأییدشدهٔ مرحلهٔ امضای آفلاین را نصب کنید. کلید و رمز امضا خارج از مخزن نگهداری می‌شوند.
+- روی شبیه‌ساز اندروید ۱۱، هر دو ویرایش از بیلد ۱۹ به بیلد ۲۰ بدون حذف برنامه ارتقا یافتند. زمان نصب اولیه ثابت ماند و کد نسخه از ۲۰۱۹ به ۲۰۲۰ رسید. نسخه‌های قدیمی‌تر با امضای متفاوت قابلیت ارتقای مستقیم به این بیلد را ندارند.
 
 ## بررسی یکپارچگی فایل‌ها
 
-برای مقایسهٔ فایل‌های دانلودشده با خروجی تأییدشده، از [فهرست SHA-256](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.2/SHA256SUMS.txt) استفاده کنید. در PowerShell می‌توانید دستور `Get-FileHash .\IranProxy-1.3.2-19-Windows-x64-Portable-Lite.zip` را اجرا کنید. برای نسخهٔ دیگر نام فایل را جایگزین کنید.
+برای مقایسهٔ فایل‌های دانلودشده با خروجی تأییدشده، از [فهرست SHA-256](https://github.com/Hosseinronaghi/iranproxy/releases/download/v1.3.3/SHA256SUMS.txt) استفاده کنید. در PowerShell می‌توانید دستور `Get-FileHash .\IranProxy-1.3.3-20-Windows-x64-Portable-Lite.zip` را اجرا کنید. برای نسخهٔ دیگر نام فایل را جایگزین کنید.

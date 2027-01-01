@@ -1,0 +1,64 @@
+name: Bilingual page checks
+on:
+  push:
+    branches: [maintenance/preflight-134]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install playwright==1.51.0
+          python -m http.server 8113 --bind 127.0.0.1 >/dev/null 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import subprocess
+          base = 'http://127.0.0.1:8113/'
+          with sync_playwright() as pw:
+              b = pw.chromium.launch(channel='chrome')
+              downloads=set()
+              for w in [320,360,390,480,600,768,920,1024,1440]:
+                  p=b.new_page(viewport={'width':w,'height':910},color_scheme='light',reduced_motion='reduce')
+                  errors=[]
+                  p.on('pageerror',lambda e: errors.append(str(e)))
+                  for lang in ['fa','en']:
+                      for policy in [False,True]:
+                          path=('en/' if lang=='en' else '')+('policies.html' if policy else '')
+                          anchor=('privacy-fa' if lang=='fa' else 'privacy') if policy else 'downloads'
+                          p.goto(base+path+'#'+anchor)
+                          p.evaluate("document.fonts.ready")
+                          assert p.locator('html').get_attribute('lang')==lang
+                          assert p.locator('html').get_attribute('dir')==('rtl' if lang=='fa' else 'ltr')
+                          switch=p.locator('.language').get_attribute('href')
+                          assert switch.endswith('#'+(('privacy' if lang=='fa' else 'privacy-fa') if policy else 'downloads')),switch
+                          if not policy:
+                              assert p.locator('.file').count()==10
+                              assert p.locator('.file:visible').count()==6
+                              assert p.locator('details').count()==7
+                              assert p.locator('.flight').is_visible()
+                              downloads.update(p.locator('.file').evaluate_all("aa=>aa.map(a=>a.href)"))
+                              for os in ['windows','mac']:
+                                  p.locator('label[for="'+os+'-1"]').click()
+                                  assert p.locator('[data-kind="'+os+'-1"] a:visible').count()==2
+                              p.locator('details').evaluate_all('ds=>ds.forEach(d=>d.open=true)')
+                          for dark in [True,False]:
+                              p.locator('#theme').click()
+                              assert p.locator('html').evaluate('e=>e.classList.contains("dark")')==dark
+                              assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'), (w,path)
+                              assert p.evaluate('Array.from(document.images).every(i=>i.naturalWidth>0)')
+                              assert p.locator('header').evaluate('h=>h.scrollWidth<=h.clientWidth+1'),(w,path,'header')
+                              assert p.locator('.card').evaluate_all('cs=>cs.every(c=>c.scrollWidth<=c.clientWidth+1)'),(w,path,'cards')
+                          if w==390:
+                              p.locator('.language').click()
+                              assert p.url==switch
+                  assert not errors,errors
+                  print('PASS',w,flush=True)
+                  p.close()
+              b.close()
+              assert len(downloads)==10
+          PY

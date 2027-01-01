@@ -2,7 +2,9 @@ param([Parameter(Mandatory)][string]$Version, [switch]$RequireSigned)
 $ErrorActionPreference = 'Stop'
 function Test-IranProxyFile([string]$Path) {
     $metadata = (Get-Item -LiteralPath $Path).VersionInfo
-    if ($metadata.ProductName -cne 'IranProxy' -or $metadata.ProductVersion -cne $Version -or $metadata.FileVersion -cne $Version) {
+    # Inno Setup pads fixed-width version resources with trailing ASCII spaces.
+    # Preserve case, internal whitespace and all other characters.
+    if ($metadata.ProductName.TrimEnd([char]32) -cne 'IranProxy' -or $metadata.ProductVersion.TrimEnd([char]32) -cne $Version -or $metadata.FileVersion.TrimEnd([char]32) -cne $Version) {
         throw "Unexpected metadata for $Path ($($metadata.ProductName) $($metadata.ProductVersion) $($metadata.FileVersion))"
     }
     if ($RequireSigned) {

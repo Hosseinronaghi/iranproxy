@@ -38,7 +38,9 @@ jobs:
           version=$(awk '/^version:/{print $2}' pubspec.yaml)
           for apk in IranProxy*apk; do
             "$sdk/apksigner" verify --verbose --print-certs "$apk" | tee certificate.txt
-            grep -Fix "Signer #1 certificate SHA-256 digest: $(cat tool/android-cert.sha256)" certificate.txt
+            grep -Fx 'Number of signers: 1' certificate.txt
+            actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' certificate.txt | sort -u)
+            test "$actual" = "$(cat tool/android-cert.sha256)"
             "$sdk/aapt" dump badging "$apk" > manifest.txt
             grep -F "package: name='org.iranproxy.iranproxy' versionCode='$((2000+${version#*+}))' versionName='${version%+*}'" manifest.txt
             "$sdk/zipalign" -c 4 "$apk"

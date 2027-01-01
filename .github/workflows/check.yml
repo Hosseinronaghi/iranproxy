@@ -23,6 +23,7 @@ jobs:
       - run: dart run tool/icons.dart
       - run: dart analyze lib test tool/icons.dart
       - run: bash tool/ssh_check.sh
+      - run: python3 tool/check_process_routes.py build/tool/sing-box
   build:
     if: github.ref == 'refs/heads/main'
     needs: verify
@@ -47,6 +48,10 @@ jobs:
       - if: matrix.target == 'android'
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
       - run: python tool/prepare.py ${{ matrix.target }}
+      - if: matrix.target == 'windows'
+        run: python tool/check_process_routes.py build/tool/sing-box.exe
+      - if: matrix.target == 'macos'
+        run: python tool/check_process_routes.py build/tool/sing-box
       - run: flutter pub get --enforce-lockfile
       - run: dart run tool/icons.dart ${{ matrix.target }}
       - if: matrix.target == 'android'

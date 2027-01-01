@@ -1,0 +1,105 @@
+name: Android x64 release-mode VPN with both interfaces
+on:
+  push:
+    branches: [development/release-traffic-21]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  release-mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          cache: true
+      - name: Build a test-only Android x64 client with the same VPN service
+        run: |
+          set -eu
+          for t in 1 2 3; do
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null && break
+            sleep 4
+          done
+          test -x "$ANDROID_HOME/ndk/28.2.13676358/ndk-build"
+          python tool/prepare.py android
+          flutter pub get --enforce-lockfile
+          dart run tool/icons.dart android
+          mkdir -p android/app/src/main/jniLibs/x86_64
+          dest="$PWD/android/app/src/main/jniLibs/x86_64"
+          curl -fsSL --retry 3 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-android-amd64.tar.gz' -o sb.tar.gz
+          echo '45d1ecf8d74f17496012ff43c796474e0b4c78701cd202d8dcf8a533d6c61b97  sb.tar.gz' | sha256sum -c
+          tar -xOzf sb.tar.gz --wildcards '*/sing-box' > "$dest/libsingbox.so"
+          src=build/tool/hev-socks5-tunnel-2.21.0
+          "$ANDROID_HOME/ndk/28.2.13676358/ndk-build" -C "$src" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_ABI=x86_64 -j2
+          cp "$src/libs/x86_64/libhev-socks5-tunnel.so" "$dest/"
+
+          curl -fsSL --retry 3 'https://github.com/XTLS/Xray-core/releases/download/v26.12.31/Xray-android-amd64.zip' -o xr.zip
+          echo '810b19dfb77c1950b6c120c4a9a66e8eb7681ee171b641a8425ae51be6e52523  xr.zip' | sha256sum -c
+          unzip -p xr.zip xray > "$dest/libxray.so"
+          test -s "$dest/libxray.so"
+          mkdir current
+          # Each ephemeral runner generates its own test-only signing identity.
+          export IRAN_KEYSTORE="$RUNNER_TEMP/lab.jks" IRAN_STORE_PASSWORD="$(openssl rand -hex 16)" IRAN_ALIAS=lab
+          export IRAN_KEY_PASSWORD="$IRAN_STORE_PASSWORD"
+          keytool -genkeypair -alias lab -keystore "$IRAN_KEYSTORE" -storepass:env IRAN_STORE_PASSWORD -keypass:env IRAN_KEY_PASSWORD -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Disposable emulator"
+          for variant in Full Lite; do
+            lite=false
+            if [ "$variant" = Lite ]; then mv "$dest/libxray.so" build/tool/xray-x64; lite=true; fi
+            flutter build apk --release --split-per-abi --target-platform android-x64 --split-debug-info="build/symbols-$variant" --dart-define=IRAN_LITE=$lite
+            cp build/app/outputs/flutter-apk/app-x86_64-release.apk "current/$variant.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Disposable-x64-client
+          path: current/*.apk
+          retention-days: 1
+      - name: Test SSH in installed Android application
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_EMULATOR_HOME: ${{ runner.temp }}/iranproxy-android
+          ANDROID_AVD_HOME: ${{ runner.temp }}/iranproxy-android/avd
+        run: |
+          set -euo pipefail
+          python -m pip install asyncssh==2.22.0
+          mkdir -p "$ANDROID_AVD_HOME"
+          sed '/^sdktools=/,$d' tool/android_upgrade.sh > boot.sh
+          source boot.sh
+          python -u tool/vpn_fixture.py &
+          fixture=$!
+          trap 'device logcat -d -b crash | tail -65; device logcat -d | grep -Ei "flutter|iranproxy|arm64|libndk|nativebridge" | tail -46; kill "$fixture" "$emu" || true' EXIT
+          source tool/probe.sh
+          sleep 10
+          device shell wm size 1080x2280
+          device shell wm density 400
+          for variant in Lite Full; do
+            export EDITION=$variant
+            file="$variant.apk"
+            "$sdktools/apksigner" verify current/"$file"
+            sha256sum "current/$file"
+            device install "current/$file"
+            device shell appops set "$pkg" ACTIVATE_VPN allow
+            device logcat -c
+            device shell wm size
+            device shell am start -W -n "$pkg/.MainActivity"
+            sleep 7
+            device shell pidof "$pkg" || { device shell am start -W -n "$pkg/.MainActivity"; sleep 8; device shell pidof "$pkg"; }
+            python tool/drive.py
+            device shell 'ifconfig tun0; dumpsys connectivity | grep tun0' |tee network || true
+            grep -q 'MTU:1400' network
+            stream 192.0.2.1
+            site
+            device uninstall "$pkg"
+          done
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-screen
+          path: images
+          retention-days: 1

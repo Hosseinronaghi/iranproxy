@@ -31,3 +31,17 @@
 ## Offline signing
 
 Keep the encrypted PKCS12 and recovery password outside the repository. Never copy them into the checkout. Use apksigner with the existing iranproxy alias, v2/v3 enabled, v1/v4 disabled, and the original APK alignment preserved. Check the SHA-256 signer certificate against tool/android-cert.sha256 and verify both APKs. Keep filenames unchanged in separate unsigned and signed directories. Run python3 tool/package_receipt.py make RUN_ID MAIN_SHA UNSIGNED_DIR SIGNED_DIR. Commit only tool/receipt.json on a new distribution/android-* branch directly based on that successful main build. This contains the public output delta and file hashes only. The distribution workflow checks the upstream run, hashes, Android package, version, certificate, archive, alignment and sizes before publishing internal artifacts. Back up the signed packages independently of CI retention.
+
+## دریافت بیلد ۱۷
+
+- [سورس بسته‌های آزمایش‌شده](https://github.com/Hosseinronaghi/iranproxy/commit/75c856808a6e5b5c2aed4abf7f07fe39f3669d09)
+- [بسته‌های امضاشدهٔ Android، سبک و کامل](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53136392630)
+- [نصب‌کننده‌های ویندوز و مک](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53135088038) — دو فایل با برچسب UNSIGNED در این بخش ورودی فرایند امضای اندروید هستند و برای نصب عرضه نشده‌اند.
+- [آزمون‌های خودکار همراه شش سناریوی رابط](https://github.com/Hosseinronaghi/iranproxy/actions/runs/53135682258)
+
+گواهی RSA هر دو ویرایش اندروید یکسان است. نسخهٔ ۱٫۳٫۰ برای arm64 با کد ۲۰۱۷ ساخته شده است. این کد شامل پیشوند معماری و شمارهٔ ساخت ۱۷ است.
+
+| بسته | SHA-256 |
+| --- | --- |
+| Lite APK | `fd62177dac4e463ea67582885dc196b8e8860dbdeecea43c9511c6c14cd5ec17` |
+| Full APK | `fa6c111fa859f0b4e16d5fb4f5084fdada821116e8a082a9aad2cf45ebb70537` |

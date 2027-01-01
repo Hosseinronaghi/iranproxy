@@ -12,8 +12,26 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      package: ${{ steps.inputs.outputs.package }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # Keep the existing binaries for tests and release notes. Manual
+          # dispatch, a different build recipe or an unknown base always builds.
+          package=true
+          if [[ -n "$BEFORE" && "$BEFORE" == "$(git rev-parse --verify HEAD^ 2>/dev/null || true)" ]] &&
+             git diff --quiet "$BEFORE" HEAD -- . ':!test' ':!docs' ':!README.md' ':!.github/workflows/distribute.yml' ':!.github/workflows/check.yml' &&
+             diff -q <(git show "$BEFORE:.github/workflows/check.yml" | sed -n '/^    strategy:/,$p') <(sed -n '/^    strategy:/,$p' .github/workflows/check.yml); then
+            package=false
+          fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.4'
@@ -25,7 +43,7 @@ jobs:
       - run: bash tool/ssh_check.sh
       - run: python3 tool/check_process_routes.py build/tool/sing-box
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.verify.outputs.package == 'true'
     needs: verify
     strategy:
       fail-fast: false

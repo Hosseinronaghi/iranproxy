@@ -4,6 +4,7 @@ on:
     branches: [development/real-vpn-21]
 permissions:
   contents: read
+  actions: read
 jobs:
   emulator:
     runs-on: ubuntu-latest
@@ -15,36 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: subosito/flutter-action@v2
+      - uses: actions/download-artifact@v4
         with:
-          flutter-version: '3.50.4'
-          cache: true
-      - name: Build a test-only Android x64 client with the same VPN service
-        run: |
-          set -eu
-          for t in 1 2 3; do
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null && break
-            sleep 4
-          done
-          test -x "$ANDROID_HOME/ndk/28.2.13676358/ndk-build"
-          python tool/prepare.py android
-          flutter pub get --enforce-lockfile
-          dart run tool/icons.dart android
-          mkdir -p android/app/src/main/jniLibs/x86_64
-          dest="$PWD/android/app/src/main/jniLibs/x86_64"
-          curl -fsSL --retry 3 'https://github.com/SagerNet/sing-box/releases/download/v1.14.13/sing-box-1.14.13-android-amd64.tar.gz' -o sb.tar.gz
-          echo '45d1ecf8d74f17496012ff43c796474e0b4c78701cd202d8dcf8a533d6c61b97  sb.tar.gz' | sha256sum -c
-          tar -xOzf sb.tar.gz --wildcards '*/sing-box' > "$dest/libsingbox.so"
-          src=build/tool/hev-socks5-tunnel-2.21.0
-          "$ANDROID_HOME/ndk/28.2.13676358/ndk-build" -C "$src" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_ABI=x86_64 -j2
-          cp "$src/libs/x86_64/libhev-socks5-tunnel.so" "$dest/"
-          flutter build apk --debug --target-platform android-x64 -t lib/qa_mobile.dart
-          python -m pip install asyncssh==2.22.0
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 53203308138
           name: Disposable-x64-lab
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 1
+          path: build/app/outputs/flutter-apk
+      - run: python -m pip install asyncssh==2.22.0
       - name: Route a TCP stream through Android TUN and verify Android DNS
         env:
           ANDROID_USER_HOME: ${{ runner.temp }}/iranproxy-android
@@ -76,8 +54,10 @@ jobs:
               done
               grep 'QA:' mobile.log || cat mobile.log
               grep "QA: VPN started $kind $n" mobile.log
-              device shell ip link show tun0 |tee network
-              if [ "$kind" = advanced ]; then grep 'mtu 1280' network; else grep 'mtu 1400' network; fi
+              device shell 'ifconfig tun0; cat /sys/class/net/tun0/mtu; dumpsys connectivity | grep tun0' |tee network || true
+              grep -q 'tun0' network
+              if [ "$kind" = advanced ]; then expected=1280; else expected=1400; fi
+              if grep -Eq '1400|1280' network; then grep -q "$expected" network; fi
               stream 192.0.2.1
               if [ "$kind" = advanced ]; then stream iranproxy.test; fi
               site

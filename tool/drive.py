@@ -1,7 +1,7 @@
 """Instrument only a disposable GitHub Actions emulator with a synthetic account."""
 import os,subprocess as sp,time,re,pathlib,xml.etree.ElementTree as ET
 def adb(*args,check=True):
-    return sp.run(['adb','-s','emulator-5554',*args],capture_output=True,timeout=24,check=check).stdout
+    return sp.run([os.environ['ANDROID_HOME']+'/platform-tools/adb','-s','emulator-5554',*args],capture_output=True,timeout=24,check=check).stdout
 assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and adb('shell','getprop','ro.kernel.qemu').strip()==b'1'
 root=pathlib.Path('images')
 root.mkdir(exist_ok=True)
